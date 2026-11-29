@@ -113,6 +113,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-already-registered
+                title: Email already registered
+                status: 409
+                detail: An account already uses this email. Sign in instead.
+                errors:
+                  - field: email
+                    message: An account already uses this email. Sign in instead.
         "422":
           description: The email is not on an allowed Horizon domain (`email-domain-not-allowed`).
           content:
@@ -155,12 +163,22 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/verification-token-invalid
+                title: Verification link not valid
+                status: 400
+                detail: This link is not valid or was already used.
         "410":
           description: The token has expired (`verification-token-expired`). Ask for a new link.
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/verification-token-expired
+                title: Verification link expired
+                status: 410
+                detail: This link has expired. Ask for a new one.
 
   /auth/resend-verification:
     post:
@@ -273,6 +291,11 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/account-deactivated
+                title: Account deactivated
+                status: 403
+                detail: This account was deactivated by an administrator.
 
   /auth/logout:
     post:
@@ -1065,6 +1088,19 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+          examples:
+            cannotModifySelf:
+              value:
+                type: https://horizon.example.com/problems/cannot-modify-self
+                title: Cannot change your own account
+                status: 409
+                detail: Ask another admin to change your role or status.
+            lastAdmin:
+              value:
+                type: https://horizon.example.com/problems/last-admin
+                title: Last active admin
+                status: 409
+                detail: Promote another admin before making this change.
     TooManyRequests:
       description: Rate limit exceeded.
       headers:
