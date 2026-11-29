@@ -161,8 +161,9 @@ paths:
       operationId: resendVerification
       summary: Send a new verification email
       description: |
-        Always answers 202, whether or not the email belongs to an account or is
-        already verified, so it cannot be used to find out who has an account.
+        Any well-formed email gets 202, whether or not it belongs to an account
+        or is already verified, so it cannot be used to find out who has an
+        account. Only a malformed body gets 400.
         A new link invalidates the previous one. The server may silently skip
         sending when the same address asks too often.
       security: []
@@ -175,6 +176,8 @@ paths:
       responses:
         "202":
           description: If a pending account exists for this email, a new link was sent.
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /auth/login:
     post:
