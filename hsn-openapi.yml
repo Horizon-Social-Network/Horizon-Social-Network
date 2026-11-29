@@ -223,6 +223,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+              examples:
+                signedInStudentSession:
+                  $ref: "#/components/examples/SignedInStudentSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -328,6 +331,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+              examples:
+                signedInStudent:
+                  $ref: "#/components/examples/SignedInStudent"
         "401":
           $ref: "#/components/responses/Unauthorized"
     patch:
@@ -352,6 +358,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+              examples:
+                signedInStudent:
+                  $ref: "#/components/examples/SignedInStudent"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -385,6 +394,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserSummaryPage"
+              examples:
+                userSummaries:
+                  $ref: "#/components/examples/UserSummaries"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -405,6 +417,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
+              examples:
+                teacherProfile:
+                  $ref: "#/components/examples/TeacherProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -427,6 +442,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserSummaryPage"
+              examples:
+                userSummaries:
+                  $ref: "#/components/examples/UserSummaries"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -448,6 +466,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserSummaryPage"
+              examples:
+                userSummaries:
+                  $ref: "#/components/examples/UserSummaries"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -638,6 +659,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminUserPage"
+              examples:
+                adminUsers:
+                  $ref: "#/components/examples/AdminUsers"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1112,6 +1136,167 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+
+  examples:
+    SignedInStudent:
+      summary: Amira, a student with a complete profile
+      value:
+        id: 3f6c1a2e-8b4d-4c7a-9e21-5d0b7f3a1c01
+        firstName: Amira
+        lastName: Ben Salah
+        bio: Third-year computer science student. Into distributed systems and climbing.
+        type: student
+        role: user
+        connectionCount: 48
+        postCount: 12
+        createdAt: "2026-09-15T08:30:00Z"
+        major: Computer Science
+        yearOfStudy: 3
+        email: amira.bensalah@horizon-university.tn
+        profileComplete: true
+
+    SignedInStudentSession:
+      summary: Tokens and the signed-in student
+      value:
+        accessToken: eyJhbGciOiJIUzI1NiJ9.mock-access-token
+        refreshToken: mock-refresh-token
+        expiresIn: 900
+        user:
+          id: 3f6c1a2e-8b4d-4c7a-9e21-5d0b7f3a1c01
+          firstName: Amira
+          lastName: Ben Salah
+          bio: Third-year computer science student. Into distributed systems and climbing.
+          type: student
+          role: user
+          connectionCount: 48
+          postCount: 12
+          createdAt: "2026-09-15T08:30:00Z"
+          major: Computer Science
+          yearOfStudy: 3
+          email: amira.bensalah@horizon-university.tn
+          profileComplete: true
+
+    TeacherProfile:
+      summary: Youssef, a teacher connected to the caller
+      value:
+        id: 7a2d9c4b-1e3f-4b8a-a6d5-2c9e8f1b4d02
+        firstName: Youssef
+        lastName: Trabelsi
+        bio: I teach distributed systems and cloud architecture. Office hours on Tuesdays.
+        type: teacher
+        role: moderator
+        connectionCount: 213
+        postCount: 37
+        createdAt: "2025-09-01T09:00:00Z"
+        speciality: Distributed Systems
+        department: Computer Science
+        connectionStatus: connected
+        pendingRequestId: null
+
+    UserSummaries:
+      summary: A page of users
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 7a2d9c4b-1e3f-4b8a-a6d5-2c9e8f1b4d02
+            firstName: Youssef
+            lastName: Trabelsi
+            type: teacher
+            headline: Teacher · Distributed Systems
+            connectionStatus: connected
+          - id: 5b8e3f1a-6c2d-4e9b-8a7f-1d4c3b2a5e03
+            firstName: Salma
+            lastName: Gharbi
+            type: staff
+            headline: Staff · Admissions Officer
+            connectionStatus: connected
+          - id: 9c1f4e2d-3a5b-4d6c-b8e7-4f2a1c9d6b04
+            firstName: Karim
+            lastName: Jaziri
+            type: student
+            headline: Student · Business Analytics
+            connectionStatus: pending_incoming
+          - id: 2e7b5a9c-4d1f-4a3e-9c6b-8e5d2f7a3c05
+            firstName: Nour
+            lastName: Hammami
+            type: student
+            headline: Student · Software Engineering
+            connectionStatus: none
+
+    AdminUsers:
+      summary: Users as an admin sees them
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 3f6c1a2e-8b4d-4c7a-9e21-5d0b7f3a1c01
+            firstName: Amira
+            lastName: Ben Salah
+            bio: null
+            type: student
+            role: user
+            connectionCount: 48
+            postCount: 12
+            createdAt: "2026-09-15T08:30:00Z"
+            major: Computer Science
+            yearOfStudy: 3
+            email: amira.bensalah@horizon-university.tn
+            status: active
+          - id: 7a2d9c4b-1e3f-4b8a-a6d5-2c9e8f1b4d02
+            firstName: Youssef
+            lastName: Trabelsi
+            bio: null
+            type: teacher
+            role: moderator
+            connectionCount: 213
+            postCount: 37
+            createdAt: "2025-09-01T09:00:00Z"
+            speciality: Distributed Systems
+            department: Computer Science
+            email: youssef.trabelsi@horizon-tech.tn
+            status: active
+          - id: 5b8e3f1a-6c2d-4e9b-8a7f-1d4c3b2a5e03
+            firstName: Salma
+            lastName: Gharbi
+            bio: null
+            type: staff
+            role: admin
+            connectionCount: 95
+            postCount: 8
+            createdAt: "2025-08-20T10:15:00Z"
+            department: Registrar Office
+            position: Admissions Officer
+            email: salma.gharbi@horizon-university.tn
+            status: active
+          - id: 2e7b5a9c-4d1f-4a3e-9c6b-8e5d2f7a3c05
+            firstName: Nour
+            lastName: Hammami
+            bio: null
+            type: student
+            role: user
+            connectionCount: 0
+            postCount: 0
+            createdAt: "2026-11-28T17:40:00Z"
+            major: null
+            email: nour.hammami@horizon-tech.tn
+            status: pending_verification
+          - id: 6d3a8f2b-9e4c-4b1a-8d7e-3a6f5c2b9e06
+            firstName: Hedi
+            lastName: Mansour
+            bio: null
+            type: student
+            role: user
+            connectionCount: 17
+            postCount: 3
+            createdAt: "2026-02-10T12:00:00Z"
+            major: Mechanical Engineering
+            yearOfStudy: 2
+            email: hedi.mansour@horizon-university.tn
+            status: deactivated
+
 
   schemas:
     # ── Common ──
