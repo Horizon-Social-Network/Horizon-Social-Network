@@ -49,14 +49,24 @@ ingress routes on prefix alone:
 | ---------------------------------- | ------------ | ----------------- |
 | `/auth`                            | user-service | PostgreSQL, Redis |
 | `/users`, `/connections`           | user-service | PostgreSQL        |
+| `/admin/users`                     | user-service | PostgreSQL        |
 | `/posts` (likes, comments, shares) | post-service | MongoDB           |
 | `/feed`, `/feed/stream`            | feed-service | Redis             |
 
 Settled by the spec. Do not reopen these without changing the spec:
 
 - **Auth**: JWT bearer access token, short-lived, renewed with `POST /auth/refresh`.
-  Self-registration creates `role: user` only. Any other role needs a caller with the
-  `users:assign-role` permission. The first admin comes from a seed script.
+- **Sign-up** is optional and limited to emails whose domain is exactly
+  `horizon-university.tn` or `horizon-tech.tn` (case-insensitive, no subdomains); any other
+  domain gets `422`. It creates an inactive `role: user` account and sends a verification
+  link. The account becomes active through `POST /auth/verify-email`; until then sign-in
+  answers `403 email-not-verified`. Kind fields (major, administrative role, speciality) are
+  filled in after the first sign-in, and `Me.profileComplete` says whether they are.
+- **Admins never create accounts.** With `users:manage` they change roles and deactivate or
+  reactivate accounts under `/admin/users`. A deactivated account cannot sign in or refresh.
+  The first admin comes from a seed script.
+- **Users connect, they do not follow**: connection requests, accepted or declined. Posts are
+  plain text with no images, and profiles have no uploaded photos.
 - **Two separate enums**: profile kind (`student`, `staff`, `teacher`) decides profile fields;
   authorization role (`user`, `moderator`, `admin`) decides permissions. Never merge them.
 - **Pagination** is cursor-based: `{ items, meta: { hasNext, nextCursor } }`. No offsets.
