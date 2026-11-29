@@ -29,11 +29,13 @@ info:
     Problem `type` values specific to this API, all under
     `https://horizon.example.com/problems/`:
 
-    | type                       | status | when                                        |
-    |----------------------------|--------|---------------------------------------------|
-    | `validation-error`         | 400    | invalid fields (see `errors`)               |
-    | `email-domain-not-allowed` | 422    | sign-up email outside the Horizon domains   |
-    | `email-already-registered` | 409    | sign-up email already used                  |
+    | type                         | status | when                                      |
+    |------------------------------|--------|-------------------------------------------|
+    | `validation-error`           | 400    | invalid fields (see `errors`)             |
+    | `email-domain-not-allowed`   | 422    | sign-up email outside the Horizon domains |
+    | `email-already-registered`   | 409    | sign-up email already used                |
+    | `verification-token-invalid` | 400    | unknown, malformed or already used token  |
+    | `verification-token-expired` | 410    | expired verification token                |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -120,6 +122,59 @@ paths:
                     message: Use your @horizon-university.tn or @horizon-tech.tn address.
         "429":
           $ref: "#/components/responses/TooManyRequests"
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Activate an account from the emailed link
+      description: |
+        The verification email links to the web app (`/verify-email?token=...`),
+        which posts the token here. A token works once. After this the user
+        signs in with `POST /auth/login`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "204":
+          description: Email verified; the account is active.
+        "400":
+          description: The token is unknown, malformed or already used (`verification-token-invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "410":
+          description: The token has expired (`verification-token-expired`). Ask for a new link.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendVerification
+      summary: Send a new verification email
+      description: |
+        Always answers 202, whether or not the email belongs to an account or is
+        already verified, so it cannot be used to find out who has an account.
+        A new link invalidates the previous one. The server may silently skip
+        sending when the same address asks too often.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendVerificationRequest"
+      responses:
+        "202":
+          description: If a pending account exists for this email, a new link was sent.
 
   /auth/login:
     post:
@@ -911,6 +966,22 @@ components:
           format: email
           description: The address the verification link was sent to.
           examples: ["amira.bensalah@horizon-university.tn"]
+
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
 
     LoginRequest:
       type: object
