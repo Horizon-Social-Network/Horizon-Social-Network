@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -26,6 +26,14 @@ info:
     `meta.hasNext` is `false`, `meta.nextCursor` is `null`.
 
     **Errors.** All errors use the RFC 9457 `application/problem+json` format.
+    Problem `type` values specific to this API, all under
+    `https://horizon.example.com/problems/`:
+
+    | type                       | status | when                                        |
+    |----------------------------|--------|---------------------------------------------|
+    | `validation-error`         | 400    | invalid fields (see `errors`)               |
+    | `email-domain-not-allowed` | 422    | sign-up email outside the Horizon domains   |
+    | `email-already-registered` | 409    | sign-up email already used                  |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -58,25 +66,23 @@ paths:
     post:
       tags: [Auth]
       operationId: register
-      summary: Create an account
+      summary: Sign up with a Horizon email
       description: |
-        Two ways to call this endpoint:
+        Creates an inactive account with `role: user` and sends a verification
+        email. The user cannot sign in until they open the link
+        (`POST /auth/verify-email`). Kind-specific profile fields are filled in
+        after sign-in with `PATCH /users/me`.
 
-        - **Self-registration (no token).** Anyone can create an account with
-          `role: user` (the default). The new user is signed in and the response
-          includes tokens (`AuthResponse`).
-        - **Account creation by an authorized user (bearer token).** Required for
-          any `role` other than `user`. The caller's token must carry the
-          `users:assign-role` permission (granted to `admin`). The caller stays
-          signed in as themselves, so the response contains only the created user
-          (`CreatedUserResponse`), without tokens.
+        The email domain must be exactly `horizon-university.tn` or
+        `horizon-tech.tn`, compared case-insensitively. Subdomains
+        (`name@mail.horizon-tech.tn`) and look-alikes
+        (`name@horizon-tech.tn.example.com`) are refused with
+        `422 email-domain-not-allowed`. The server enforces this rule; it is not a
+        schema `pattern`, so a refused domain is a 422 and not a 400.
 
-        Requesting a privileged role without a token returns `401`; with a token
-        that lacks `users:assign-role` returns `403`. The first admin account is
-        created by a seed script at deployment time, not through this endpoint.
-      security:
-        - {}
-        - bearerAuth: []
+        Accounts are never created by admins. The first admin account is created
+        by a seed script at deployment time.
+      security: []
       requestBody:
         required: true
         content:
@@ -85,33 +91,35 @@ paths:
               $ref: "#/components/schemas/RegisterRequest"
       responses:
         "201":
-          description: Account created.
+          description: Account created, pending email verification. No tokens are issued.
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/AuthResponse"
-                  - $ref: "#/components/schemas/CreatedUserResponse"
+                $ref: "#/components/schemas/PendingVerification"
         "400":
           $ref: "#/components/responses/BadRequest"
-        "401":
-          description: A privileged role was requested without a valid access token.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "403":
-          description: The caller lacks the `users:assign-role` permission needed for the requested role.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "409":
-          description: An account with this email already exists.
+          description: An account with this email already exists (`email-already-registered`).
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "422":
+          description: The email is not on an allowed Horizon domain (`email-domain-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-domain-not-allowed
+                title: Email domain not allowed
+                status: 422
+                detail: Use your @horizon-university.tn or @horizon-tech.tn address.
+                errors:
+                  - field: email
+                    message: Use your @horizon-university.tn or @horizon-tech.tn address.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /auth/login:
     post:
@@ -868,24 +876,16 @@ components:
 
     # ── Auth ──
     RegisterRequest:
-      oneOf:
-        - $ref: "#/components/schemas/RegisterStudentRequest"
-        - $ref: "#/components/schemas/RegisterStaffRequest"
-        - $ref: "#/components/schemas/RegisterTeacherRequest"
-      discriminator:
-        propertyName: type
-        mapping:
-          student: "#/components/schemas/RegisterStudentRequest"
-          staff: "#/components/schemas/RegisterStaffRequest"
-          teacher: "#/components/schemas/RegisterTeacherRequest"
-
-    RegisterBase:
       type: object
       required: [email, password, firstName, lastName, type]
+      additionalProperties: false
       properties:
         email:
           type: string
           format: email
+          maxLength: 254
+          description: Must end in `@horizon-university.tn` or `@horizon-tech.tn`.
+          examples: ["amira.bensalah@horizon-university.tn"]
         password:
           type: string
           format: password
@@ -899,28 +899,18 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-        bio:
-          type: string
-          maxLength: 300
         type:
           $ref: "#/components/schemas/UserType"
-        role:
-          $ref: "#/components/schemas/Role"
 
-    RegisterStudentRequest:
-      allOf:
-        - $ref: "#/components/schemas/RegisterBase"
-        - $ref: "#/components/schemas/StudentFields"
-
-    RegisterStaffRequest:
-      allOf:
-        - $ref: "#/components/schemas/RegisterBase"
-        - $ref: "#/components/schemas/StaffFields"
-
-    RegisterTeacherRequest:
-      allOf:
-        - $ref: "#/components/schemas/RegisterBase"
-        - $ref: "#/components/schemas/TeacherFields"
+    PendingVerification:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          description: The address the verification link was sent to.
+          examples: ["amira.bensalah@horizon-university.tn"]
 
     LoginRequest:
       type: object
@@ -961,14 +951,6 @@ components:
           properties:
             user:
               $ref: "#/components/schemas/Me"
-
-    CreatedUserResponse:
-      description: Returned when an authorized user creates an account for someone else.
-      type: object
-      required: [user]
-      properties:
-        user:
-          $ref: "#/components/schemas/Me"
 
     # ── Users ──
     UserType:
