@@ -382,6 +382,28 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /users/{userId}/connections:
+    get:
+      tags: [Connections]
+      operationId: listUserConnections
+      summary: List another user's connections
+      description: Used by the Connections tab of a profile.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Connected users, most recent first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummaryPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   # ─────────────────────────── Connections ───────────────────────────
   /connections:
     get:
