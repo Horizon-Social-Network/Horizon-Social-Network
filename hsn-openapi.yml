@@ -36,6 +36,8 @@ info:
     | `email-already-registered`   | 409    | sign-up email already used                |
     | `verification-token-invalid` | 400    | unknown, malformed or already used token  |
     | `verification-token-expired` | 410    | expired verification token                |
+    | `email-not-verified`         | 403    | sign-in before opening the link           |
+    | `account-deactivated`        | 403    | sign-in or refresh on a deactivated user  |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -206,6 +208,29 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "403":
+          description: |
+            The password is correct but the account cannot sign in:
+            `email-not-verified` (offer to resend the link) or
+            `account-deactivated`. Returned only after the password matches, so
+            it tells nothing to someone who does not know the password.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                emailNotVerified:
+                  value:
+                    type: https://horizon.example.com/problems/email-not-verified
+                    title: Email not verified
+                    status: 403
+                    detail: Open the link we sent to your email, or ask for a new one.
+                accountDeactivated:
+                  value:
+                    type: https://horizon.example.com/problems/account-deactivated
+                    title: Account deactivated
+                    status: 403
+                    detail: This account was deactivated by an administrator.
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -233,6 +258,12 @@ paths:
                 $ref: "#/components/schemas/TokenPair"
         "401":
           description: Refresh token is invalid, expired or revoked.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The account was deactivated (`account-deactivated`).
           content:
             application/problem+json:
               schema:
