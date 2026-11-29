@@ -509,6 +509,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionRequestPage"
+              examples:
+                incomingConnectionRequests:
+                  $ref: "#/components/examples/IncomingConnectionRequests"
         "401":
           $ref: "#/components/responses/Unauthorized"
     post:
@@ -775,6 +778,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PostPage"
+              examples:
+                teacherPosts:
+                  $ref: "#/components/examples/TeacherPosts"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -991,6 +997,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PostPage"
+              examples:
+                feedPage:
+                  $ref: "#/components/examples/FeedPage"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -1138,6 +1147,152 @@ components:
             $ref: "#/components/schemas/Problem"
 
   examples:
+    FeedPage:
+      summary: A news feed with posts, a share and a share of a deleted post
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 665f1c2a9e4b7d4f1e9c3a01
+            author:
+              id: 7a2d9c4b-1e3f-4b8a-a6d5-2c9e8f1b4d02
+              firstName: Youssef
+              lastName: Trabelsi
+              type: teacher
+              headline: Teacher · Distributed Systems
+            content: |-
+              Reminder: the distributed systems lab moves to room B204 this Thursday.
+              Bring your laptops, we will deploy the services on the shared cluster.
+            likedByMe: true
+            createdAt: "2026-11-29T09:12:00Z"
+            likeCount: 24
+            commentCount: 6
+            shareCount: 3
+          - id: 665f1c2a9e4b7d4f1e9c3a02
+            author:
+              id: 5b8e3f1a-6c2d-4e9b-8a7f-1d4c3b2a5e03
+              firstName: Salma
+              lastName: Gharbi
+              type: staff
+              headline: Staff · Admissions Officer
+            content: Registration for the spring semester opens on December 2. Check your timetable before choosing electives.
+            likedByMe: false
+            createdAt: "2026-11-28T15:40:00Z"
+            likeCount: 41
+            commentCount: 9
+            shareCount: 12
+          - id: 665f1c2a9e4b7d4f1e9c3a03
+            author:
+              id: 9c1f4e2d-3a5b-4d6c-b8e7-4f2a1c9d6b04
+              firstName: Karim
+              lastName: Jaziri
+              type: student
+              headline: Student · Business Analytics
+            content: Useful for anyone planning their spring courses.
+            sharedPost:
+              id: 665f1c2a9e4b7d4f1e9c3a02
+              author:
+                id: 5b8e3f1a-6c2d-4e9b-8a7f-1d4c3b2a5e03
+                firstName: Salma
+                lastName: Gharbi
+                type: staff
+                headline: Staff · Admissions Officer
+              content: Registration for the spring semester opens on December 2. Check your timetable before choosing electives.
+              createdAt: "2026-11-28T15:40:00Z"
+            likedByMe: false
+            createdAt: "2026-11-28T18:05:00Z"
+            likeCount: 5
+            commentCount: 1
+            shareCount: 0
+          - id: 665f1c2a9e4b7d4f1e9c3a04
+            author:
+              id: 2e7b5a9c-4d1f-4a3e-9c6b-8e5d2f7a3c05
+              firstName: Nour
+              lastName: Hammami
+              type: student
+              headline: Student · Software Engineering
+            content: Our team just shipped the first sprint of the integration project. Demo on Monday!
+            likedByMe: true
+            createdAt: "2026-11-27T20:30:00Z"
+            likeCount: 18
+            commentCount: 4
+            shareCount: 1
+          - id: 665f1c2a9e4b7d4f1e9c3a05
+            author:
+              id: 3f6c1a2e-8b4d-4c7a-9e21-5d0b7f3a1c01
+              firstName: Amira
+              lastName: Ben Salah
+              type: student
+              headline: Student · Computer Science
+            content: ""
+            sharedPost: null
+            likedByMe: false
+            createdAt: "2026-11-26T11:00:00Z"
+            likeCount: 0
+            commentCount: 0
+            shareCount: 0
+
+    TeacherPosts:
+      summary: Posts on Youssef's profile
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 665f1c2a9e4b7d4f1e9c3a01
+            author:
+              id: 7a2d9c4b-1e3f-4b8a-a6d5-2c9e8f1b4d02
+              firstName: Youssef
+              lastName: Trabelsi
+              type: teacher
+              headline: Teacher · Distributed Systems
+            content: |-
+              Reminder: the distributed systems lab moves to room B204 this Thursday.
+              Bring your laptops, we will deploy the services on the shared cluster.
+            likedByMe: true
+            createdAt: "2026-11-29T09:12:00Z"
+            likeCount: 24
+            commentCount: 6
+            shareCount: 3
+          - id: 665f1c2a9e4b7d4f1e9c3a06
+            author:
+              id: 7a2d9c4b-1e3f-4b8a-a6d5-2c9e8f1b4d02
+              firstName: Youssef
+              lastName: Trabelsi
+              type: teacher
+              headline: Teacher · Distributed Systems
+            content: Slides from today's lecture on consensus algorithms are on the course page.
+            likedByMe: false
+            createdAt: "2026-11-24T16:20:00Z"
+            likeCount: 31
+            commentCount: 2
+            shareCount: 7
+
+    IncomingConnectionRequests:
+      summary: One pending request sent to the caller
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 8f4b2c6d-7e1a-4c3b-9d5e-6a2f8b1c4d07
+            from:
+              id: 9c1f4e2d-3a5b-4d6c-b8e7-4f2a1c9d6b04
+              firstName: Karim
+              lastName: Jaziri
+              type: student
+              headline: Student · Business Analytics
+            to:
+              id: 3f6c1a2e-8b4d-4c7a-9e21-5d0b7f3a1c01
+              firstName: Amira
+              lastName: Ben Salah
+              type: student
+              headline: Student · Computer Science
+            status: pending
+            createdAt: "2026-11-29T07:45:00Z"
+            respondedAt: null
+
     SignedInStudent:
       summary: Amira, a student with a complete profile
       value:
