@@ -308,7 +308,9 @@ paths:
       summary: Update the signed-in user's profile
       description: |
         Only fields valid for the user's type are accepted (e.g. `major` for
-        students). The user type itself cannot be changed.
+        students). The user type itself cannot be changed. Setting the kind
+        field (`major`, `position` or `speciality`) completes the profile and
+        turns `profileComplete` to true.
       requestBody:
         required: true
         content:
@@ -365,6 +367,7 @@ paths:
       tags: [Users]
       operationId: getUser
       summary: Get a user's public profile
+      description: A deactivated user answers 404 to everyone except admins.
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
@@ -1082,7 +1085,8 @@ components:
         type:
           const: student
         major:
-          type: string
+          type: [string, "null"]
+          description: Null until the student completes their profile.
           maxLength: 100
           examples: ["Computer Science"]
         yearOfStudy:
@@ -1097,12 +1101,14 @@ components:
         type:
           const: staff
         department:
-          type: string
+          type: [string, "null"]
           maxLength: 100
           examples: ["Registrar Office"]
         position:
-          type: string
-          description: Role in the administration.
+          type: [string, "null"]
+          description: |
+            Administrative role. Null until the staff member completes their
+            profile.
           maxLength: 100
           examples: ["Admissions Officer"]
 
@@ -1113,16 +1119,18 @@ components:
         type:
           const: teacher
         speciality:
-          type: string
+          type: [string, "null"]
+          description: Null until the teacher completes their profile.
           maxLength: 100
           examples: ["Distributed Systems"]
         department:
-          type: string
+          type: [string, "null"]
           maxLength: 100
 
     UserBase:
       type: object
-      required: [id, firstName, lastName, type, createdAt]
+      required:
+        [id, firstName, lastName, type, role, connectionCount, postCount, createdAt]
       properties:
         id:
           $ref: "#/components/schemas/Id"
@@ -1134,9 +1142,19 @@ components:
           type: [string, "null"]
         type:
           $ref: "#/components/schemas/UserType"
+        role:
+          $ref: "#/components/schemas/Role"
         connectionCount:
           type: integer
           minimum: 0
+          examples: [42]
+        postCount:
+          type: integer
+          minimum: 0
+          description: |
+            Number of posts by this user. user-service keeps it up to date from
+            the `post.created` and `post.deleted` events (ADR-0001).
+          examples: [7]
         createdAt:
           $ref: "#/components/schemas/Timestamp"
 
@@ -1172,13 +1190,17 @@ components:
       allOf:
         - $ref: "#/components/schemas/User"
         - type: object
-          required: [email, role]
+          required: [email, profileComplete]
           properties:
             email:
               type: string
               format: email
-            role:
-              $ref: "#/components/schemas/Role"
+            profileComplete:
+              type: boolean
+              description: |
+                False until the kind field is set: `major` for a student,
+                `position` for staff, `speciality` for a teacher. Clients ask
+                for it right after the first sign-in.
 
     UserProfile:
       description: Another user's public profile, as seen by the caller.
