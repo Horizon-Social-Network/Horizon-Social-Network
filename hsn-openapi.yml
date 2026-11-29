@@ -13,6 +13,7 @@ info:
     | `/api/v1/auth`          | user-service  | PostgreSQL, Redis |
     | `/api/v1/users`         | user-service  | PostgreSQL        |
     | `/api/v1/connections`   | user-service  | PostgreSQL        |
+    | `/api/v1/admin/users`   | user-service  | PostgreSQL        |
     | `/api/v1/posts`         | post-service  | MongoDB           |
     | `/api/v1/feed`          | feed-service  | Redis             |
 
@@ -38,6 +39,8 @@ info:
     | `verification-token-expired` | 410    | expired verification token                |
     | `email-not-verified`         | 403    | sign-in before opening the link           |
     | `account-deactivated`        | 403    | sign-in or refresh on a deactivated user  |
+    | `cannot-modify-self`         | 409    | admin changing their own role or status   |
+    | `last-admin`                 | 409    | change would leave no active admin        |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -63,6 +66,8 @@ tags:
     description: Posts, likes, comments and shares (post-service)
   - name: Feed
     description: News feed and real-time updates (feed-service)
+  - name: Admin
+    description: User administration for the admin role (user-service)
 
 paths:
   # ───────────────────────────── Auth ─────────────────────────────
@@ -570,6 +575,138 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
+  # ───────────────────────────── Admin ─────────────────────────────
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: adminListUsers
+      summary: List users with filters
+      description: Requires the `users:manage` permission (admin role).
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Matches first name, last name or email.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UserType"
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Role"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AccountStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Users, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{userId}/role:
+    put:
+      tags: [Admin]
+      operationId: adminChangeUserRole
+      summary: Change a user's role
+      description: |
+        Requires `users:manage`. Idempotent. The user's next access token
+        carries the new role.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRoleRequest"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/AdminConflict"
+
+  /admin/users/{userId}/deactivate:
+    post:
+      tags: [Admin]
+      operationId: adminDeactivateUser
+      summary: Deactivate an account
+      description: |
+        Requires `users:manage`. Idempotent. Revokes every refresh token of the
+        user, so their current access token stops working when it expires
+        (`expiresIn`). Their profile then answers 404 to everyone but admins.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The updated user, with `status` set to `deactivated`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/AdminConflict"
+
+  /admin/users/{userId}/reactivate:
+    post:
+      tags: [Admin]
+      operationId: adminReactivateUser
+      summary: Reactivate an account
+      description: |
+        Requires `users:manage`. Idempotent. An account that was never verified
+        goes back to `pending_verification`; any other goes back to `active`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   # ───────────────────────────── Posts ─────────────────────────────
   /posts:
     get:
@@ -920,6 +1057,14 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    AdminConflict:
+      description: |
+        `cannot-modify-self` when admins change their own role or status, or
+        `last-admin` when the change would leave no active admin.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     TooManyRequests:
       description: Rate limit exceeded.
       headers:
@@ -1096,7 +1241,8 @@ components:
 
         - `user`: default; all regular features
         - `moderator`: can also delete any post or comment
-        - `admin`: everything, plus `users:assign-role`
+        - `admin`: everything, plus `users:manage` (list users, change roles,
+          deactivate and reactivate accounts)
       enum: [user, moderator, admin]
       default: user
 
@@ -1302,6 +1448,46 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UserSummary"
+
+    # ── Admin ──
+    AccountStatus:
+      type: string
+      description: |
+        - `pending_verification`: signed up, email link not opened yet
+        - `active`: can sign in
+        - `deactivated`: turned off by an admin; cannot sign in
+      enum: [pending_verification, active, deactivated]
+
+    AdminUser:
+      description: A user as seen by an admin, with email and account status.
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          required: [email, status]
+          properties:
+            email:
+              type: string
+              format: email
+            status:
+              $ref: "#/components/schemas/AccountStatus"
+
+    AdminUserPage:
+      type: object
+      required: [items, meta]
+      properties:
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+
+    ChangeRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
 
     # ── Connections ──
     ConnectionStatus:
