@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -13,6 +13,7 @@ info:
     | `/api/v1/auth`          | user-service  | PostgreSQL, Redis |
     | `/api/v1/users`         | user-service  | PostgreSQL        |
     | `/api/v1/connections`   | user-service  | PostgreSQL        |
+    | `/api/v1/admin/users`   | user-service  | PostgreSQL        |
     | `/api/v1/posts`         | post-service  | MongoDB           |
     | `/api/v1/feed`          | feed-service  | Redis             |
 
@@ -26,6 +27,20 @@ info:
     `meta.hasNext` is `false`, `meta.nextCursor` is `null`.
 
     **Errors.** All errors use the RFC 9457 `application/problem+json` format.
+    Problem `type` values specific to this API, all under
+    `https://horizon.example.com/problems/`:
+
+    | type                         | status | when                                      |
+    |------------------------------|--------|-------------------------------------------|
+    | `validation-error`           | 400    | invalid fields (see `errors`)             |
+    | `email-domain-not-allowed`   | 422    | sign-up email outside the Horizon domains |
+    | `email-already-registered`   | 409    | sign-up email already used                |
+    | `verification-token-invalid` | 400    | unknown, malformed or already used token  |
+    | `verification-token-expired` | 410    | expired verification token                |
+    | `email-not-verified`         | 403    | sign-in before opening the link           |
+    | `account-deactivated`        | 403    | sign-in or refresh on a deactivated user  |
+    | `cannot-modify-self`         | 409    | admin changing their own role or status   |
+    | `last-admin`                 | 409    | change would leave no active admin        |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -51,6 +66,8 @@ tags:
     description: Posts, likes, comments and shares (post-service)
   - name: Feed
     description: News feed and real-time updates (feed-service)
+  - name: Admin
+    description: User administration for the admin role (user-service)
 
 paths:
   # ───────────────────────────── Auth ─────────────────────────────
@@ -58,25 +75,23 @@ paths:
     post:
       tags: [Auth]
       operationId: register
-      summary: Create an account
+      summary: Sign up with a Horizon email
       description: |
-        Two ways to call this endpoint:
+        Creates an inactive account with `role: user` and sends a verification
+        email. The user cannot sign in until they open the link
+        (`POST /auth/verify-email`). Kind-specific profile fields are filled in
+        after sign-in with `PATCH /users/me`.
 
-        - **Self-registration (no token).** Anyone can create an account with
-          `role: user` (the default). The new user is signed in and the response
-          includes tokens (`AuthResponse`).
-        - **Account creation by an authorized user (bearer token).** Required for
-          any `role` other than `user`. The caller's token must carry the
-          `users:assign-role` permission (granted to `admin`). The caller stays
-          signed in as themselves, so the response contains only the created user
-          (`CreatedUserResponse`), without tokens.
+        The email domain must be exactly `horizon-university.tn` or
+        `horizon-tech.tn`, compared case-insensitively. Subdomains
+        (`name@mail.horizon-tech.tn`) and look-alikes
+        (`name@horizon-tech.tn.example.com`) are refused with
+        `422 email-domain-not-allowed`. The server enforces this rule; it is not a
+        schema `pattern`, so a refused domain is a 422 and not a 400.
 
-        Requesting a privileged role without a token returns `401`; with a token
-        that lacks `users:assign-role` returns `403`. The first admin account is
-        created by a seed script at deployment time, not through this endpoint.
-      security:
-        - {}
-        - bearerAuth: []
+        Accounts are never created by admins. The first admin account is created
+        by a seed script at deployment time.
+      security: []
       requestBody:
         required: true
         content:
@@ -85,33 +100,109 @@ paths:
               $ref: "#/components/schemas/RegisterRequest"
       responses:
         "201":
-          description: Account created.
+          description: Account created, pending email verification. No tokens are issued.
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/AuthResponse"
-                  - $ref: "#/components/schemas/CreatedUserResponse"
+                $ref: "#/components/schemas/PendingVerification"
         "400":
           $ref: "#/components/responses/BadRequest"
-        "401":
-          description: A privileged role was requested without a valid access token.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "403":
-          description: The caller lacks the `users:assign-role` permission needed for the requested role.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "409":
-          description: An account with this email already exists.
+          description: An account with this email already exists (`email-already-registered`).
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-already-registered
+                title: Email already registered
+                status: 409
+                detail: An account already uses this email. Sign in instead.
+                errors:
+                  - field: email
+                    message: An account already uses this email. Sign in instead.
+        "422":
+          description: The email is not on an allowed Horizon domain (`email-domain-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-domain-not-allowed
+                title: Email domain not allowed
+                status: 422
+                detail: Use your @horizon-university.tn or @horizon-tech.tn address.
+                errors:
+                  - field: email
+                    message: Use your @horizon-university.tn or @horizon-tech.tn address.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Activate an account from the emailed link
+      description: |
+        The verification email links to the web app (`/verify-email?token=...`),
+        which posts the token here. A token works once. After this the user
+        signs in with `POST /auth/login`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "204":
+          description: Email verified; the account is active.
+        "400":
+          description: The token is unknown, malformed or already used (`verification-token-invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/verification-token-invalid
+                title: Verification link not valid
+                status: 400
+                detail: This link is not valid or was already used.
+        "410":
+          description: The token has expired (`verification-token-expired`). Ask for a new link.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/verification-token-expired
+                title: Verification link expired
+                status: 410
+                detail: This link has expired. Ask for a new one.
+
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendVerification
+      summary: Send a new verification email
+      description: |
+        Any well-formed email gets 202, whether or not it belongs to an account
+        or is already verified, so it cannot be used to find out who has an
+        account. Only a malformed body gets 400.
+        A new link invalidates the previous one. The server may silently skip
+        sending when the same address asks too often.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendVerificationRequest"
+      responses:
+        "202":
+          description: If a pending account exists for this email, a new link was sent.
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /auth/login:
     post:
@@ -140,6 +231,29 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "403":
+          description: |
+            The password is correct but the account cannot sign in:
+            `email-not-verified` (offer to resend the link) or
+            `account-deactivated`. Returned only after the password matches, so
+            it tells nothing to someone who does not know the password.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                emailNotVerified:
+                  value:
+                    type: https://horizon.example.com/problems/email-not-verified
+                    title: Email not verified
+                    status: 403
+                    detail: Open the link we sent to your email, or ask for a new one.
+                accountDeactivated:
+                  value:
+                    type: https://horizon.example.com/problems/account-deactivated
+                    title: Account deactivated
+                    status: 403
+                    detail: This account was deactivated by an administrator.
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -171,6 +285,17 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "403":
+          description: The account was deactivated (`account-deactivated`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/account-deactivated
+                title: Account deactivated
+                status: 403
+                detail: This account was deactivated by an administrator.
 
   /auth/logout:
     post:
@@ -211,7 +336,9 @@ paths:
       summary: Update the signed-in user's profile
       description: |
         Only fields valid for the user's type are accepted (e.g. `major` for
-        students). The user type itself cannot be changed.
+        students). The user type itself cannot be changed. Setting the kind
+        field (`major`, `position` or `speciality`) completes the profile and
+        turns `profileComplete` to true.
       requestBody:
         required: true
         content:
@@ -268,6 +395,7 @@ paths:
       tags: [Users]
       operationId: getUser
       summary: Get a user's public profile
+      description: A deactivated user answers 404 to everyone except admins.
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
@@ -277,6 +405,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /users/{userId}/connections:
+    get:
+      tags: [Connections]
+      operationId: listUserConnections
+      summary: List another user's connections
+      description: Used by the Connections tab of a profile.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Connected users, most recent first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummaryPage"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -447,6 +597,138 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+
+  # ───────────────────────────── Admin ─────────────────────────────
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: adminListUsers
+      summary: List users with filters
+      description: Requires the `users:manage` permission (admin role).
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Matches first name, last name or email.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UserType"
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Role"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AccountStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Users, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{userId}/role:
+    put:
+      tags: [Admin]
+      operationId: adminChangeUserRole
+      summary: Change a user's role
+      description: |
+        Requires `users:manage`. Idempotent. The user's next access token
+        carries the new role.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRoleRequest"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/AdminConflict"
+
+  /admin/users/{userId}/deactivate:
+    post:
+      tags: [Admin]
+      operationId: adminDeactivateUser
+      summary: Deactivate an account
+      description: |
+        Requires `users:manage`. Idempotent. Revokes every refresh token of the
+        user, so their current access token stops working when it expires
+        (`expiresIn`). Their profile then answers 404 to everyone but admins.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The updated user, with `status` set to `deactivated`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/AdminConflict"
+
+  /admin/users/{userId}/reactivate:
+    post:
+      tags: [Admin]
+      operationId: adminReactivateUser
+      summary: Reactivate an account
+      description: |
+        Requires `users:manage`. Idempotent. An account that was never verified
+        goes back to `pending_verification`; any other goes back to `active`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   # ───────────────────────────── Posts ─────────────────────────────
   /posts:
@@ -798,6 +1080,27 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    AdminConflict:
+      description: |
+        `cannot-modify-self` when admins change their own role or status, or
+        `last-admin` when the change would leave no active admin.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            cannotModifySelf:
+              value:
+                type: https://horizon.example.com/problems/cannot-modify-self
+                title: Cannot change your own account
+                status: 409
+                detail: Ask another admin to change your role or status.
+            lastAdmin:
+              value:
+                type: https://horizon.example.com/problems/last-admin
+                title: Last active admin
+                status: 409
+                detail: Promote another admin before making this change.
     TooManyRequests:
       description: Rate limit exceeded.
       headers:
@@ -868,24 +1171,16 @@ components:
 
     # ── Auth ──
     RegisterRequest:
-      oneOf:
-        - $ref: "#/components/schemas/RegisterStudentRequest"
-        - $ref: "#/components/schemas/RegisterStaffRequest"
-        - $ref: "#/components/schemas/RegisterTeacherRequest"
-      discriminator:
-        propertyName: type
-        mapping:
-          student: "#/components/schemas/RegisterStudentRequest"
-          staff: "#/components/schemas/RegisterStaffRequest"
-          teacher: "#/components/schemas/RegisterTeacherRequest"
-
-    RegisterBase:
       type: object
       required: [email, password, firstName, lastName, type]
+      additionalProperties: false
       properties:
         email:
           type: string
           format: email
+          maxLength: 254
+          description: Must end in `@horizon-university.tn` or `@horizon-tech.tn`.
+          examples: ["amira.bensalah@horizon-university.tn"]
         password:
           type: string
           format: password
@@ -899,28 +1194,34 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-        bio:
-          type: string
-          maxLength: 300
         type:
           $ref: "#/components/schemas/UserType"
-        role:
-          $ref: "#/components/schemas/Role"
 
-    RegisterStudentRequest:
-      allOf:
-        - $ref: "#/components/schemas/RegisterBase"
-        - $ref: "#/components/schemas/StudentFields"
+    PendingVerification:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          description: The address the verification link was sent to.
+          examples: ["amira.bensalah@horizon-university.tn"]
 
-    RegisterStaffRequest:
-      allOf:
-        - $ref: "#/components/schemas/RegisterBase"
-        - $ref: "#/components/schemas/StaffFields"
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
 
-    RegisterTeacherRequest:
-      allOf:
-        - $ref: "#/components/schemas/RegisterBase"
-        - $ref: "#/components/schemas/TeacherFields"
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
 
     LoginRequest:
       type: object
@@ -962,14 +1263,6 @@ components:
             user:
               $ref: "#/components/schemas/Me"
 
-    CreatedUserResponse:
-      description: Returned when an authorized user creates an account for someone else.
-      type: object
-      required: [user]
-      properties:
-        user:
-          $ref: "#/components/schemas/Me"
-
     # ── Users ──
     UserType:
       type: string
@@ -984,7 +1277,8 @@ components:
 
         - `user`: default; all regular features
         - `moderator`: can also delete any post or comment
-        - `admin`: everything, plus `users:assign-role`
+        - `admin`: everything, plus `users:manage` (list users, change roles,
+          deactivate and reactivate accounts)
       enum: [user, moderator, admin]
       default: user
 
@@ -995,7 +1289,8 @@ components:
         type:
           const: student
         major:
-          type: string
+          type: [string, "null"]
+          description: Null until the student completes their profile.
           maxLength: 100
           examples: ["Computer Science"]
         yearOfStudy:
@@ -1010,12 +1305,14 @@ components:
         type:
           const: staff
         department:
-          type: string
+          type: [string, "null"]
           maxLength: 100
           examples: ["Registrar Office"]
         position:
-          type: string
-          description: Role in the administration.
+          type: [string, "null"]
+          description: |
+            Administrative role. Null until the staff member completes their
+            profile.
           maxLength: 100
           examples: ["Admissions Officer"]
 
@@ -1026,16 +1323,18 @@ components:
         type:
           const: teacher
         speciality:
-          type: string
+          type: [string, "null"]
+          description: Null until the teacher completes their profile.
           maxLength: 100
           examples: ["Distributed Systems"]
         department:
-          type: string
+          type: [string, "null"]
           maxLength: 100
 
     UserBase:
       type: object
-      required: [id, firstName, lastName, type, createdAt]
+      required:
+        [id, firstName, lastName, type, role, connectionCount, postCount, createdAt]
       properties:
         id:
           $ref: "#/components/schemas/Id"
@@ -1047,9 +1346,19 @@ components:
           type: [string, "null"]
         type:
           $ref: "#/components/schemas/UserType"
+        role:
+          $ref: "#/components/schemas/Role"
         connectionCount:
           type: integer
           minimum: 0
+          examples: [42]
+        postCount:
+          type: integer
+          minimum: 0
+          description: |
+            Number of posts by this user. user-service keeps it up to date from
+            the `post.created` and `post.deleted` events (ADR-0001).
+          examples: [7]
         createdAt:
           $ref: "#/components/schemas/Timestamp"
 
@@ -1085,13 +1394,17 @@ components:
       allOf:
         - $ref: "#/components/schemas/User"
         - type: object
-          required: [email, role]
+          required: [email, profileComplete]
           properties:
             email:
               type: string
               format: email
-            role:
-              $ref: "#/components/schemas/Role"
+            profileComplete:
+              type: boolean
+              description: |
+                False until the kind field is set: `major` for a student,
+                `position` for staff, `speciality` for a teacher. Clients ask
+                for it right after the first sign-in.
 
     UserProfile:
       description: Another user's public profile, as seen by the caller.
@@ -1171,6 +1484,46 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UserSummary"
+
+    # ── Admin ──
+    AccountStatus:
+      type: string
+      description: |
+        - `pending_verification`: signed up, email link not opened yet
+        - `active`: can sign in
+        - `deactivated`: turned off by an admin; cannot sign in
+      enum: [pending_verification, active, deactivated]
+
+    AdminUser:
+      description: A user as seen by an admin, with email and account status.
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          required: [email, status]
+          properties:
+            email:
+              type: string
+              format: email
+            status:
+              $ref: "#/components/schemas/AccountStatus"
+
+    AdminUserPage:
+      type: object
+      required: [items, meta]
+      properties:
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+
+    ChangeRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
 
     # ── Connections ──
     ConnectionStatus:
