@@ -12,10 +12,10 @@ service code, command or CI pipeline does yet. Do not invent commands, paths or 
 When the team makes a decision, record it in this file in the same change that introduces
 it.
 
-This repository is the hub: architecture documentation, planning and deployment
-configuration. Every service lives in its own repository in the organization, one repository
-per service. Service repositories copy the "Code style", "Testing" and "Working style"
-sections of this file unchanged.
+This repository is the hub: architecture documentation, ADRs, the API contract and
+deployment configuration. Every service lives in its own repository (see "Repositories
+and the container contract"). This file is the source of truth for the sections that
+service repositories copy.
 
 ## Fixed by the brief
 
@@ -38,9 +38,11 @@ speciality for a teacher. Model the kind as a real enum, never a free string.
 
 ## API contract
 
-`hsn-openapi.yml` (OpenAPI 3.1) is the single source of truth for the public API used by the
-web and mobile apps. Change the spec first, in its own pull request, then implement it. Never
-let a service drift from it; when they disagree, the spec wins or gets fixed.
+`hsn-openapi.yml` (OpenAPI 3.1) in this hub is the single source of truth for the public API
+used by the web and mobile apps. It exists nowhere else as an edited file. Change it here
+first, in its own pull request, and tag the merge `api-vX.Y.Z`. Consumers fetch it at a
+pinned tag and generate their types from it. Never let a service drift from it; when they
+disagree, the spec wins or gets fixed.
 
 Every path is served under `/api/v1`, and each prefix is owned by one service so the Istio
 ingress routes on prefix alone:
@@ -90,15 +92,51 @@ proposing a protocol change.
 - Architecture decisions go in `docs/adr/NNNN-<slug>.md`, one decision per file, numbered in
   order.
 
+## Repositories and the container contract
+
+Decided in `docs/adr/0002-one-repository-per-service-and-a-container-contract.md`.
+
+| Repository               | Holds                                                                    |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `Horizon-Social-Network` | this hub, including `hsn-openapi.yml`                                    |
+| `.github`                | organization-wide pull request and issue templates, reusable CI workflow |
+| `hsn-service-template`   | template every service repository is created from                        |
+| `hsn-user-service`       | auth, profiles, connections                                              |
+| `hsn-post-service`       | posts, likes, comments, shares                                           |
+| `hsn-feed-service`       | news feed and SSE stream                                                 |
+| `hsn-frontend-web`       | web client                                                               |
+| `hsn-frontend-mobile`    | mobile client                                                            |
+
+- Pull request and issue templates belong in the `.github` repository, never copied into a
+  service repository.
+- CI lives once in the `.github` repository as the reusable workflow `container-ci.yml`. A
+  service repository only holds the caller, created from Actions → New workflow → "Horizon
+  container CI".
+- Service repositories copy the "Code style", "Testing", "Working style" and "Git, branches,
+  commits and pull requests" sections of this file through `hsn-service-template`. When one of
+  those sections changes here, update the template and every copy.
+
+Every backend service, whatever its language:
+
+1. Has a multi-stage `Dockerfile` whose `test` stage runs its lint and unit tests, so
+   `docker build --target test .` is its check.
+2. Publishes its image to GitHub Container Registry, tagged with the commit SHA.
+3. Reads configuration and secrets from environment variables only.
+4. Exposes `GET /healthz`, `GET /readyz` and `GET /metrics` on its own port.
+5. Speaks JSON over HTTP as `hsn-openapi.yml` defines, with RFC 9457 errors.
+6. Publishes and consumes Redis Streams events as ADR 0001 defines.
+
+At most two backend languages. A second language needs a stated reason in its own ADR, and
+every service needs two team members able to review and explain it.
+
 ## Decisions to record
 
 Fill these in as they are made. Until then, ask instead of assuming.
 
-- Web stack, mobile stack, backend stack and package manager
-- Repository name of each service
+- Web stack, mobile stack, the language of each backend service, and their package managers
 - How feed-service builds feeds (fan-out on write or on read) and gets a user's connections
 - Local stack details and the branch-to-environment mapping
-- The CI gate per service and which check is required on `main`
+- Which check is required on `main`
 
 ## Git, branches, commits and pull requests
 
@@ -174,8 +212,8 @@ Refs #<issue-number>
 
 - One approving review from another team member and green CI before merging. The author
   merges, after addressing every comment.
-- A change to `hsn-openapi.yml` goes in its own pull request before the code that implements
-  it.
+- A change to `hsn-openapi.yml` goes in its own pull request in this hub, before the code that
+  implements it.
 - **Merge with "Create a merge commit"**, never "Squash and merge" or "Rebase and merge".
   Squashing collapses many small commits into one large one and erases the history the
   project is graded on. When the branch is behind, merge `main` into it; never rebase a
