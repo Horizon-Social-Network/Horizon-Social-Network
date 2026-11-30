@@ -7,8 +7,9 @@ that reach their connections' news feeds in near real time, and like, share or c
 posts. Clients are a web app (desktop browser) and a mobile app. Both talk to backend
 services over APIs. The full brief is `The_Integration_Project_-_Project_Description_-_2026_2027.pdf`.
 
-**Status: development has not started.** The API contract exists (`hsn-openapi.yml`), but no
-service code, command or CI pipeline does yet. Do not invent commands, paths or tooling.
+**Status: early development.** The API contract exists (`hsn-openapi.yml`) and the web app
+has started in `hsn-frontend-web`. No backend service exists yet. Do not invent commands,
+paths or tooling.
 When the team makes a decision, record it in this file in the same change that introduces
 it.
 
@@ -129,11 +130,17 @@ Every backend service, whatever its language:
 At most two backend languages. A second language needs a stated reason in its own ADR, and
 every service needs two team members able to review and explain it.
 
+## Decided stacks
+
+- **Web** (`hsn-frontend-web`): React 19, Vite, TypeScript, Tailwind CSS v4, TanStack Query,
+  React Router, Vitest and Testing Library, npm on Node 24. API types are generated with
+  `openapi-typescript`. The production image serves the build with nginx.
+
 ## Decisions to record
 
 Fill these in as they are made. Until then, ask instead of assuming.
 
-- Web stack, mobile stack, the language of each backend service, and their package managers
+- Mobile stack, the language of each backend service, and their package managers
 - How feed-service builds feeds (fan-out on write or on read) and gets a user's connections
 - Local stack details and the branch-to-environment mapping
 - Which check is required on `main`
