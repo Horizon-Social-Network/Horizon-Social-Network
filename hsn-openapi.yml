@@ -71,7 +71,7 @@ tags:
   - name: Admin
     description: |
       Admin dashboard. User management for admins (user-service); content
-      moderation for moderators and admins (post-service)
+      moderation and activity stats for moderators and admins (post-service)
 
 paths:
   # ───────────────────────────── Auth ─────────────────────────────
@@ -676,6 +676,31 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /admin/users/stats:
+    get:
+      tags: [Admin]
+      operationId: adminGetUserStats
+      summary: Count users for the dashboard
+      description: Requires `users:manage`.
+      parameters:
+        - $ref: "#/components/parameters/StatsDays"
+      responses:
+        "200":
+          description: User counts, and sign-ups per day over the last `days` days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserStats"
+              examples:
+                userStats:
+                  $ref: "#/components/examples/UserStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /admin/users/{userId}:
     get:
       tags: [Admin]
@@ -851,6 +876,33 @@ paths:
               examples:
                 teacherPosts:
                   $ref: "#/components/examples/TeacherPosts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/posts/stats:
+    get:
+      tags: [Admin]
+      operationId: adminGetContentStats
+      summary: Count posts and comments for the dashboard
+      description: Requires `content:moderate` (moderator or admin).
+      parameters:
+        - $ref: "#/components/parameters/StatsDays"
+      responses:
+        "200":
+          description: |
+            Post and comment counts, and how many were created per day over
+            the last `days` days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentStats"
+              examples:
+                contentStats:
+                  $ref: "#/components/examples/ContentStats"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1222,6 +1274,16 @@ components:
       description: Opaque cursor from a previous response's `nextCursor`.
       schema:
         type: string
+    StatsDays:
+      name: days
+      in: query
+      required: false
+      description: How many days back the per-day counts go, ending today (UTC).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 90
+        default: 30
     Limit:
       name: limit
       in: query
@@ -1596,6 +1658,49 @@ components:
             email: hedi.mansour@horizon-university.tn
             status: deactivated
 
+    UserStats:
+      summary: User counts with three days of sign-ups
+      value:
+        total: 1284
+        byType:
+          student: 1102
+          staff: 64
+          teacher: 118
+        byRole:
+          user: 1271
+          moderator: 9
+          admin: 4
+        byStatus:
+          pending_verification: 37
+          active: 1229
+          deactivated: 18
+        signUpsPerDay:
+          - date: "2026-11-27"
+            count: 6
+          - date: "2026-11-28"
+            count: 11
+          - date: "2026-11-29"
+            count: 4
+
+    ContentStats:
+      summary: Content counts with three days of activity
+      value:
+        totalPosts: 5310
+        totalComments: 14872
+        postsPerDay:
+          - date: "2026-11-27"
+            count: 58
+          - date: "2026-11-28"
+            count: 71
+          - date: "2026-11-29"
+            count: 44
+        commentsPerDay:
+          - date: "2026-11-27"
+            count: 160
+          - date: "2026-11-28"
+            count: 203
+          - date: "2026-11-29"
+            count: 121
 
   schemas:
     # ── Common ──
@@ -1763,9 +1868,9 @@ components:
 
         - `user`: default; all regular features, no dashboard access
         - `moderator`: `content:moderate` (search, and delete any post or
-          comment)
+          comment, content stats)
         - `admin`: `content:moderate` and `users:manage` (list, view, edit,
-          change roles, deactivate and reactivate accounts)
+          change roles, deactivate and reactivate accounts, user stats)
       enum: [user, moderator, admin]
       default: user
 
@@ -2019,6 +2124,73 @@ components:
           properties:
             type:
               $ref: "#/components/schemas/UserType"
+
+    DailyCount:
+      type: object
+      required: [date, count]
+      properties:
+        date:
+          type: string
+          format: date
+          description: UTC day.
+        count:
+          type: integer
+          minimum: 0
+
+    UserStats:
+      type: object
+      required: [total, byType, byRole, byStatus, signUpsPerDay]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        byType:
+          type: object
+          required: [student, staff, teacher]
+          properties:
+            student: { type: integer, minimum: 0 }
+            staff: { type: integer, minimum: 0 }
+            teacher: { type: integer, minimum: 0 }
+        byRole:
+          type: object
+          required: [user, moderator, admin]
+          properties:
+            user: { type: integer, minimum: 0 }
+            moderator: { type: integer, minimum: 0 }
+            admin: { type: integer, minimum: 0 }
+        byStatus:
+          type: object
+          required: [pending_verification, active, deactivated]
+          properties:
+            pending_verification: { type: integer, minimum: 0 }
+            active: { type: integer, minimum: 0 }
+            deactivated: { type: integer, minimum: 0 }
+        signUpsPerDay:
+          type: array
+          description: One entry per day, oldest first, days with no sign-up included.
+          items:
+            $ref: "#/components/schemas/DailyCount"
+
+    ContentStats:
+      type: object
+      required: [totalPosts, totalComments, postsPerDay, commentsPerDay]
+      properties:
+        totalPosts:
+          type: integer
+          minimum: 0
+        totalComments:
+          type: integer
+          minimum: 0
+        postsPerDay:
+          type: array
+          description: One entry per day, oldest first, days with no post included.
+          items:
+            $ref: "#/components/schemas/DailyCount"
+        commentsPerDay:
+          type: array
+          description: One entry per day, oldest first, days with no comment included.
+          items:
+            $ref: "#/components/schemas/DailyCount"
 
     # ── Connections ──
     ConnectionStatus:
