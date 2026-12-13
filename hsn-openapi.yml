@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -671,6 +671,62 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{userId}:
+    get:
+      tags: [Admin]
+      operationId: adminGetUser
+      summary: Get any user, deactivated ones included
+      description: Requires `users:manage`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateUser
+      summary: Correct a user's profile
+      description: |
+        Requires `users:manage`. Unlike `PATCH /users/me`, an admin may change
+        the profile `type`. Changing it clears the old kind fields, so send
+        the new kind field (`major`, `position` or `speciality`) in the same
+        request, or the profile goes back to incomplete. Kind fields that do
+        not match the resulting type are rejected with `validation-error`.
+        Email, role and status are not changed here.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserRequest"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /admin/users/{userId}/role:
     put:
@@ -1617,8 +1673,8 @@ components:
 
         - `user`: default; all regular features
         - `moderator`: can also delete any post or comment
-        - `admin`: everything, plus `users:manage` (list users, change roles,
-          deactivate and reactivate accounts)
+        - `admin`: everything, plus `users:manage` (list, view and correct
+          users, change roles, deactivate and reactivate accounts)
       enum: [user, moderator, admin]
       default: user
 
@@ -1864,6 +1920,14 @@ components:
       properties:
         role:
           $ref: "#/components/schemas/Role"
+
+    AdminUpdateUserRequest:
+      allOf:
+        - $ref: "#/components/schemas/UpdateProfileRequest"
+        - type: object
+          properties:
+            type:
+              $ref: "#/components/schemas/UserType"
 
     # ── Connections ──
     ConnectionStatus:
