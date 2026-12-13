@@ -8,14 +8,16 @@ info:
     All paths are served under the `/api/v1` prefix. Each path prefix is owned by one
     backend service, so the Istio ingress can route on prefix alone:
 
-    | Prefix                  | Service       | Data store        |
-    |-------------------------|---------------|-------------------|
-    | `/api/v1/auth`          | user-service  | PostgreSQL, Redis |
-    | `/api/v1/users`         | user-service  | PostgreSQL        |
-    | `/api/v1/connections`   | user-service  | PostgreSQL        |
-    | `/api/v1/admin/users`   | user-service  | PostgreSQL        |
-    | `/api/v1/posts`         | post-service  | MongoDB           |
-    | `/api/v1/feed`          | feed-service  | Redis             |
+    | Prefix                   | Service      | Data store        |
+    |--------------------------|--------------|-------------------|
+    | `/api/v1/auth`           | user-service | PostgreSQL, Redis |
+    | `/api/v1/users`          | user-service | PostgreSQL        |
+    | `/api/v1/connections`    | user-service | PostgreSQL        |
+    | `/api/v1/admin/users`    | user-service | PostgreSQL        |
+    | `/api/v1/posts`          | post-service | MongoDB           |
+    | `/api/v1/admin/posts`    | post-service | MongoDB           |
+    | `/api/v1/admin/comments` | post-service | MongoDB           |
+    | `/api/v1/feed`           | feed-service | Redis             |
 
     **Authentication.** Endpoints require a JWT access token in the
     `Authorization: Bearer <token>` header unless marked otherwise. Access tokens are
@@ -67,7 +69,9 @@ tags:
   - name: Feed
     description: News feed and real-time updates (feed-service)
   - name: Admin
-    description: User administration for the admin role (user-service)
+    description: |
+      Admin dashboard. User management for admins (user-service); content
+      moderation for moderators and admins (post-service)
 
 paths:
   # ───────────────────────────── Auth ─────────────────────────────
@@ -813,6 +817,85 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /admin/posts:
+    get:
+      tags: [Admin]
+      operationId: adminListPosts
+      summary: Search all posts for moderation
+      description: |
+        Requires `content:moderate` (moderator or admin). Remove a post with
+        `DELETE /posts/{postId}`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Matches words in the post content.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: authorId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Id"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Posts, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostPage"
+              examples:
+                teacherPosts:
+                  $ref: "#/components/examples/TeacherPosts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/comments:
+    get:
+      tags: [Admin]
+      operationId: adminListComments
+      summary: Search all comments for moderation
+      description: |
+        Requires `content:moderate` (moderator or admin). Remove a comment with
+        `DELETE /posts/{postId}/comments/{commentId}`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Matches words in the comment content.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: authorId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Id"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Comments, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   # ───────────────────────────── Posts ─────────────────────────────
   /posts:
     get:
@@ -889,7 +972,10 @@ paths:
     delete:
       tags: [Posts]
       operationId: deletePost
-      summary: Delete one of your posts
+      summary: Delete a post
+      description: |
+        Allowed for the post's author and for callers with `content:moderate`
+        (moderator or admin). Shares of the post then embed it as `null`.
       parameters:
         - $ref: "#/components/parameters/PostId"
       responses:
@@ -991,7 +1077,9 @@ paths:
       tags: [Posts]
       operationId: deleteComment
       summary: Delete a comment
-      description: Allowed for the comment's author and the post's author.
+      description: |
+        Allowed for the comment's author, the post's author and callers with
+        `content:moderate` (moderator or admin).
       parameters:
         - $ref: "#/components/parameters/PostId"
         - $ref: "#/components/parameters/CommentId"
@@ -1671,10 +1759,13 @@ components:
         Authorization role, independent of the profile type (an admin can be
         staff or a teacher). Included in the access token's `role` claim.
 
-        - `user`: default; all regular features
-        - `moderator`: can also delete any post or comment
-        - `admin`: everything, plus `users:manage` (list, view and correct
-          users, change roles, deactivate and reactivate accounts)
+        Permissions behind the admin dashboard:
+
+        - `user`: default; all regular features, no dashboard access
+        - `moderator`: `content:moderate` (search, and delete any post or
+          comment)
+        - `admin`: `content:moderate` and `users:manage` (list, view, edit,
+          change roles, deactivate and reactivate accounts)
       enum: [user, moderator, admin]
       default: user
 
