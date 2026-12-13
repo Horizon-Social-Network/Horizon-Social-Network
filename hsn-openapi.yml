@@ -1,21 +1,23 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Public API used by the Horizon web and mobile apps.
 
     All paths are served under the `/api/v1` prefix. Each path prefix is owned by one
     backend service, so the Istio ingress can route on prefix alone:
 
-    | Prefix                  | Service       | Data store        |
-    |-------------------------|---------------|-------------------|
-    | `/api/v1/auth`          | user-service  | PostgreSQL, Redis |
-    | `/api/v1/users`         | user-service  | PostgreSQL        |
-    | `/api/v1/connections`   | user-service  | PostgreSQL        |
-    | `/api/v1/admin/users`   | user-service  | PostgreSQL        |
-    | `/api/v1/posts`         | post-service  | MongoDB           |
-    | `/api/v1/feed`          | feed-service  | Redis             |
+    | Prefix                   | Service      | Data store        |
+    |--------------------------|--------------|-------------------|
+    | `/api/v1/auth`           | user-service | PostgreSQL, Redis |
+    | `/api/v1/users`          | user-service | PostgreSQL        |
+    | `/api/v1/connections`    | user-service | PostgreSQL        |
+    | `/api/v1/admin/users`    | user-service | PostgreSQL        |
+    | `/api/v1/posts`          | post-service | MongoDB           |
+    | `/api/v1/admin/posts`    | post-service | MongoDB           |
+    | `/api/v1/admin/comments` | post-service | MongoDB           |
+    | `/api/v1/feed`           | feed-service | Redis             |
 
     **Authentication.** Endpoints require a JWT access token in the
     `Authorization: Bearer <token>` header unless marked otherwise. Access tokens are
@@ -67,7 +69,9 @@ tags:
   - name: Feed
     description: News feed and real-time updates (feed-service)
   - name: Admin
-    description: User administration for the admin role (user-service)
+    description: |
+      Admin dashboard. User management for admins (user-service); content
+      moderation and activity stats for moderators and admins (post-service)
 
 paths:
   # ───────────────────────────── Auth ─────────────────────────────
@@ -672,6 +676,87 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /admin/users/stats:
+    get:
+      tags: [Admin]
+      operationId: adminGetUserStats
+      summary: Count users for the dashboard
+      description: Requires `users:manage`.
+      parameters:
+        - $ref: "#/components/parameters/StatsDays"
+      responses:
+        "200":
+          description: User counts, and sign-ups per day over the last `days` days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserStats"
+              examples:
+                userStats:
+                  $ref: "#/components/examples/UserStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{userId}:
+    get:
+      tags: [Admin]
+      operationId: adminGetUser
+      summary: Get any user, deactivated ones included
+      description: Requires `users:manage`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateUser
+      summary: Correct a user's profile
+      description: |
+        Requires `users:manage`. Unlike `PATCH /users/me`, an admin may change
+        the profile `type`. Changing it clears the old kind fields, so send
+        the new kind field (`major`, `position` or `speciality`) in the same
+        request, or the profile goes back to incomplete. Kind fields that do
+        not match the resulting type are rejected with `validation-error`.
+        Email, role and status are not changed here.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserRequest"
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /admin/users/{userId}/role:
     put:
       tags: [Admin]
@@ -757,6 +842,112 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /admin/posts:
+    get:
+      tags: [Admin]
+      operationId: adminListPosts
+      summary: Search all posts for moderation
+      description: |
+        Requires `content:moderate` (moderator or admin). Remove a post with
+        `DELETE /posts/{postId}`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Matches words in the post content.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: authorId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Id"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Posts, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostPage"
+              examples:
+                teacherPosts:
+                  $ref: "#/components/examples/TeacherPosts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/posts/stats:
+    get:
+      tags: [Admin]
+      operationId: adminGetContentStats
+      summary: Count posts and comments for the dashboard
+      description: Requires `content:moderate` (moderator or admin).
+      parameters:
+        - $ref: "#/components/parameters/StatsDays"
+      responses:
+        "200":
+          description: |
+            Post and comment counts, and how many were created per day over
+            the last `days` days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentStats"
+              examples:
+                contentStats:
+                  $ref: "#/components/examples/ContentStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/comments:
+    get:
+      tags: [Admin]
+      operationId: adminListComments
+      summary: Search all comments for moderation
+      description: |
+        Requires `content:moderate` (moderator or admin). Remove a comment with
+        `DELETE /posts/{postId}/comments/{commentId}`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Matches words in the comment content.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: authorId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Id"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Comments, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   # ───────────────────────────── Posts ─────────────────────────────
   /posts:
     get:
@@ -833,7 +1024,10 @@ paths:
     delete:
       tags: [Posts]
       operationId: deletePost
-      summary: Delete one of your posts
+      summary: Delete a post
+      description: |
+        Allowed for the post's author and for callers with `content:moderate`
+        (moderator or admin). Shares of the post then embed it as `null`.
       parameters:
         - $ref: "#/components/parameters/PostId"
       responses:
@@ -935,7 +1129,9 @@ paths:
       tags: [Posts]
       operationId: deleteComment
       summary: Delete a comment
-      description: Allowed for the comment's author and the post's author.
+      description: |
+        Allowed for the comment's author, the post's author and callers with
+        `content:moderate` (moderator or admin).
       parameters:
         - $ref: "#/components/parameters/PostId"
         - $ref: "#/components/parameters/CommentId"
@@ -1078,6 +1274,16 @@ components:
       description: Opaque cursor from a previous response's `nextCursor`.
       schema:
         type: string
+    StatsDays:
+      name: days
+      in: query
+      required: false
+      description: How many days back the per-day counts go, ending today (UTC).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 90
+        default: 30
     Limit:
       name: limit
       in: query
@@ -1452,6 +1658,49 @@ components:
             email: hedi.mansour@horizon-university.tn
             status: deactivated
 
+    UserStats:
+      summary: User counts with three days of sign-ups
+      value:
+        total: 1284
+        byType:
+          student: 1102
+          staff: 64
+          teacher: 118
+        byRole:
+          user: 1271
+          moderator: 9
+          admin: 4
+        byStatus:
+          pending_verification: 37
+          active: 1229
+          deactivated: 18
+        signUpsPerDay:
+          - date: "2026-11-27"
+            count: 6
+          - date: "2026-11-28"
+            count: 11
+          - date: "2026-11-29"
+            count: 4
+
+    ContentStats:
+      summary: Content counts with three days of activity
+      value:
+        totalPosts: 5310
+        totalComments: 14872
+        postsPerDay:
+          - date: "2026-11-27"
+            count: 58
+          - date: "2026-11-28"
+            count: 71
+          - date: "2026-11-29"
+            count: 44
+        commentsPerDay:
+          - date: "2026-11-27"
+            count: 160
+          - date: "2026-11-28"
+            count: 203
+          - date: "2026-11-29"
+            count: 121
 
   schemas:
     # ── Common ──
@@ -1615,10 +1864,13 @@ components:
         Authorization role, independent of the profile type (an admin can be
         staff or a teacher). Included in the access token's `role` claim.
 
-        - `user`: default; all regular features
-        - `moderator`: can also delete any post or comment
-        - `admin`: everything, plus `users:manage` (list users, change roles,
-          deactivate and reactivate accounts)
+        Permissions behind the admin dashboard:
+
+        - `user`: default; all regular features, no dashboard access
+        - `moderator`: `content:moderate` (search, and delete any post or
+          comment, content stats)
+        - `admin`: `content:moderate` and `users:manage` (list, view, edit,
+          change roles, deactivate and reactivate accounts, user stats)
       enum: [user, moderator, admin]
       default: user
 
@@ -1864,6 +2116,85 @@ components:
       properties:
         role:
           $ref: "#/components/schemas/Role"
+
+    AdminUpdateUserRequest:
+      allOf:
+        - $ref: "#/components/schemas/UpdateProfileRequest"
+        - type: object
+          properties:
+            type:
+              $ref: "#/components/schemas/UserType"
+
+    DailyCount:
+      type: object
+      required: [date, count]
+      properties:
+        date:
+          type: string
+          format: date
+          description: UTC day.
+        count:
+          type: integer
+          minimum: 0
+
+    UserStats:
+      type: object
+      required: [total, byType, byRole, byStatus, signUpsPerDay]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        byType:
+          type: object
+          required: [student, staff, teacher]
+          properties:
+            student: { type: integer, minimum: 0 }
+            staff: { type: integer, minimum: 0 }
+            teacher: { type: integer, minimum: 0 }
+        byRole:
+          type: object
+          required: [user, moderator, admin]
+          properties:
+            user: { type: integer, minimum: 0 }
+            moderator: { type: integer, minimum: 0 }
+            admin: { type: integer, minimum: 0 }
+        byStatus:
+          type: object
+          required: [pending_verification, active, deactivated]
+          properties:
+            pending_verification: { type: integer, minimum: 0 }
+            active: { type: integer, minimum: 0 }
+            deactivated: { type: integer, minimum: 0 }
+        signUpsPerDay:
+          type: array
+          description: One entry per day, oldest first, days with no sign-up included.
+          items:
+            $ref: "#/components/schemas/DailyCount"
+
+    ContentStats:
+      type: object
+      description: |
+        Counts only posts and comments that exist now. Deleting one lowers
+        the total and the count of the day it was created, so past days can
+        go down. Shares are posts and count as posts.
+      required: [totalPosts, totalComments, postsPerDay, commentsPerDay]
+      properties:
+        totalPosts:
+          type: integer
+          minimum: 0
+        totalComments:
+          type: integer
+          minimum: 0
+        postsPerDay:
+          type: array
+          description: One entry per day, oldest first, days with no post included.
+          items:
+            $ref: "#/components/schemas/DailyCount"
+        commentsPerDay:
+          type: array
+          description: One entry per day, oldest first, days with no comment included.
+          items:
+            $ref: "#/components/schemas/DailyCount"
 
     # ── Connections ──
     ConnectionStatus:

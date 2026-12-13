@@ -51,6 +51,7 @@ ingress routes on prefix alone:
 | `/users`, `/connections`           | user-service | PostgreSQL        |
 | `/admin/users`                     | user-service | PostgreSQL        |
 | `/posts` (likes, comments, shares) | post-service | MongoDB           |
+| `/admin/posts`, `/admin/comments`  | post-service | MongoDB           |
 | `/feed`, `/feed/stream`            | feed-service | Redis             |
 
 Settled by the spec. Do not reopen these without changing the spec:
@@ -62,9 +63,16 @@ Settled by the spec. Do not reopen these without changing the spec:
   link. The account becomes active through `POST /auth/verify-email`; until then sign-in
   answers `403 email-not-verified`. Kind fields (major, administrative role, speciality) are
   filled in after the first sign-in, and `Me.profileComplete` says whether they are.
-- **Admins never create accounts.** With `users:manage` they change roles and deactivate or
-  reactivate accounts under `/admin/users`. A deactivated account cannot sign in or refresh.
-  The first admin comes from a seed script.
+- **Admins never create accounts.** With `users:manage` they view, correct, change roles,
+  deactivate or reactivate accounts under `/admin/users`, and only they may change a user's
+  profile kind. A deactivated account cannot sign in or refresh. The first admin comes from
+  a seed script.
+- **The admin dashboard is gated by role, never by profile kind.** University staff get
+  access by being given `moderator` or `admin`. `content:moderate` (moderator and admin)
+  searches all posts and comments under `/admin/posts` and `/admin/comments` and deletes any
+  of them through the normal `DELETE` endpoints. Dashboard stats are split by owner:
+  `/admin/users/stats` (user-service) and `/admin/posts/stats` (post-service), so no service
+  aggregates another's data.
 - **Users connect, they do not follow**: connection requests, accepted or declined. Posts are
   plain text with no images, and profiles have no uploaded photos.
 - **Two separate enums**: profile kind (`student`, `staff`, `teacher`) decides profile fields;
