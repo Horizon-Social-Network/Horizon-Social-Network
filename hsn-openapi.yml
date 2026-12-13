@@ -2173,6 +2173,10 @@ components:
 
     ContentStats:
       type: object
+      description: |
+        Counts only posts and comments that exist now. Deleting one lowers
+        the total and the count of the day it was created, so past days can
+        go down. Shares are posts and count as posts.
       required: [totalPosts, totalComments, postsPerDay, commentsPerDay]
       properties:
         totalPosts:
