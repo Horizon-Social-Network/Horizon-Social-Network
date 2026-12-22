@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -41,6 +41,8 @@ info:
     | `verification-token-expired` | 410    | expired verification token                |
     | `email-not-verified`         | 403    | sign-in before opening the link           |
     | `account-deactivated`        | 403    | sign-in or refresh on a deactivated user  |
+    | `invalid-google-token`       | 401    | invalid, expired or unverified Google ID token |
+    | `account-not-found`          | 404    | Google sign-in before registering account |
     | `cannot-modify-self`         | 409    | admin changing their own role or status   |
     | `last-admin`                 | 409    | change would leave no active admin        |
 
@@ -261,6 +263,159 @@ paths:
                     title: Account deactivated
                     status: 403
                     detail: This account was deactivated by an administrator.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/google/register:
+    post:
+      tags: [Auth]
+      operationId: registerWithGoogle
+      summary: Sign up with a Horizon Google Workspace account
+      description: |
+        Verifies a Google OIDC ID token (`email_verified: true`) whose email
+        domain is `horizon-university.tn` or `horizon-tech.tn`
+        (case-insensitive, no subdomains), creates an active `role: user`
+        account linked to the Google subject, and returns an initial token pair.
+        Kind-specific profile fields (`major`, `position`, `speciality`) are
+        completed afterward via `PATCH /users/me`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleRegisterRequest"
+      responses:
+        "201":
+          description: Account created and signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+              examples:
+                newlyRegisteredStudentSession:
+                  $ref: "#/components/examples/NewlyRegisteredStudentSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Invalid, expired, unverified or wrong-audience Google ID token (`invalid-google-token`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/invalid-google-token
+                title: Invalid Google token
+                status: 401
+                detail: The Google ID token is invalid, expired, or has an unverified email.
+        "409":
+          description: An account with this email or Google identity already exists (`email-already-registered`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-already-registered
+                title: Email already registered
+                status: 409
+                detail: An account already uses this email. Sign in instead.
+                errors:
+                  - field: email
+                    message: An account already uses this email. Sign in instead.
+        "422":
+          description: The Google account email is not on an allowed Horizon domain (`email-domain-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-domain-not-allowed
+                title: Email domain not allowed
+                status: 422
+                detail: Use your @horizon-university.tn or @horizon-tech.tn address.
+                errors:
+                  - field: email
+                    message: Use your @horizon-university.tn or @horizon-tech.tn address.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/google/login:
+    post:
+      tags: [Auth]
+      operationId: loginWithGoogle
+      summary: Sign in with a Horizon Google Workspace account
+      description: |
+        Verifies a Google OIDC ID token (`email_verified: true`) on
+        `horizon-university.tn` or `horizon-tech.tn`. If an existing Horizon
+        account matches by email and has no Google identity linked yet, links
+        the Google subject (and activates `pending_verification` accounts)
+        before issuing tokens. Deactivated accounts remain blocked with `403`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleLoginRequest"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+              examples:
+                signedInStudentSession:
+                  $ref: "#/components/examples/SignedInStudentSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Invalid, expired, unverified or wrong-audience Google ID token (`invalid-google-token`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/invalid-google-token
+                title: Invalid Google token
+                status: 401
+                detail: The Google ID token is invalid, expired, or has an unverified email.
+        "403":
+          description: The account was deactivated (`account-deactivated`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/account-deactivated
+                title: Account deactivated
+                status: 403
+                detail: This account was deactivated by an administrator.
+        "404":
+          description: No account exists for this Google user (`account-not-found`); sign up with `POST /auth/google/register` first.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/account-not-found
+                title: Account not found
+                status: 404
+                detail: No account exists for this Google user. Register first.
+        "422":
+          description: The Google account email is not on an allowed Horizon domain (`email-domain-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://horizon.example.com/problems/email-domain-not-allowed
+                title: Email domain not allowed
+                status: 422
+                detail: Use your @horizon-university.tn or @horizon-tech.tn address.
+                errors:
+                  - field: email
+                    message: Use your @horizon-university.tn or @horizon-tech.tn address.
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1537,6 +1692,26 @@ components:
           email: amira.bensalah@horizon-university.tn
           profileComplete: true
 
+    NewlyRegisteredStudentSession:
+      summary: Tokens and a newly registered student before profile completion
+      value:
+        accessToken: eyJhbGciOiJIUzI1NiJ9.mock-access-token
+        refreshToken: mock-refresh-token
+        expiresIn: 900
+        user:
+          id: 3f6c1a2e-8b4d-4c7a-9e21-5d0b7f3a1c01
+          firstName: Amira
+          lastName: Ben Salah
+          bio: null
+          type: student
+          role: user
+          connectionCount: 0
+          postCount: 0
+          createdAt: "2026-11-29T10:00:00Z"
+          major: null
+          email: amira.bensalah@horizon-university.tn
+          profileComplete: false
+
     TeacherProfile:
       summary: Youssef, a teacher connected to the caller
       value:
@@ -1822,6 +1997,28 @@ components:
         password:
           type: string
           format: password
+
+    GoogleRegisterRequest:
+      type: object
+      required: [idToken, type]
+      additionalProperties: false
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          description: Google OIDC ID token issued for this application's client ID.
+        type:
+          $ref: "#/components/schemas/UserType"
+
+    GoogleLoginRequest:
+      type: object
+      required: [idToken]
+      additionalProperties: false
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          description: Google OIDC ID token issued for this application's client ID.
 
     RefreshRequest:
       type: object
