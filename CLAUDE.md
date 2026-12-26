@@ -60,15 +60,18 @@ Settled by the spec. Do not reopen these without changing the spec:
 - **Sign-up** is optional and limited to emails whose domain is exactly
   `horizon-university.tn` or `horizon-tech.tn` (case-insensitive, no subdomains); any other
   domain gets `422`. Email/password sign-up (`POST /auth/register`) creates an inactive
-  `role: user` account and sends a verification link; the account becomes active through
-  `POST /auth/verify-email`, and until then sign-in answers `403 email-not-verified`. Google
-  Workspace OIDC sign-up (`POST /auth/google/register` with `{ idToken, type }`) verifies a
-  Google ID token with `email_verified: true` on the same Horizon domains, creates an
-  immediately `active` `role: user` account (answering `409` if the email or Google identity
-  is already registered), and `POST /auth/google/login` (`{ idToken }`) signs in existing
-  accounts (linking the Google subject and activating `pending_verification` accounts when a
-  matching Horizon email exists, while blocking deactivated accounts with `403` and unknown
-  Google accounts with `404`). Kind fields (major, administrative role, speciality) are filled
+  `role: user` account and sends a single-use verification link that expires after 15 minutes;
+  the account becomes active through `POST /auth/verify-email`, and until then sign-in answers
+  `403 email-not-verified`. Google Workspace OIDC sign-up (`POST /auth/google/register` with
+  `{ idToken, type }`) verifies a Google ID token with `email_verified: true` on the same
+  Horizon domains, purges any unverified `pending_verification` password account on that email,
+  and creates an immediately `active` `role: user` account (answering `409` if an active or
+  deactivated account on that email or Google identity already exists). `POST /auth/google/login`
+  (`{ idToken }`) deletes any unverified `pending_verification` password account on the email and
+  answers `404`, claims existing `active` password accounts by linking the Google subject while
+  disabling password sign-in and revoking prior sessions, blocks deactivated accounts with `403`,
+  and answers `404` for unknown Google accounts. Kind fields (major, administrative role,
+  speciality) are filled
   in after the first sign-in, and `Me.profileComplete` says whether they are.
 - **Admins never create accounts.** With `users:manage` they view, correct, change roles,
   deactivate or reactivate accounts under `/admin/users`, and only they may change a user's
