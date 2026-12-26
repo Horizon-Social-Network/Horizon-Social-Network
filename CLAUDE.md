@@ -56,7 +56,12 @@ ingress routes on prefix alone:
 
 Settled by the spec. Do not reopen these without changing the spec:
 
-- **Auth**: JWT bearer access token, short-lived, renewed with `POST /auth/refresh`.
+- **Auth**: JWT bearer access token, short-lived, renewed with `POST /auth/refresh`. Access
+  tokens are invalidated immediately through short-lived derived revocation entries in Redis
+  (whose TTL matches the remaining JWT lifetime) on `POST /auth/logout` (keeping logout
+  retries idempotent with `204`), refresh-token replay revocation (`POST /auth/refresh`), role
+  changes (`PUT /admin/users/{userId}/role`), and account deactivation
+  (`POST /admin/users/{userId}/deactivate`), answering `401` before `expiresIn`.
 - **Sign-up** is optional and limited to emails whose domain is exactly
   `horizon-university.tn` or `horizon-tech.tn` (case-insensitive, no subdomains); any other
   domain gets `422`. Email/password sign-up (`POST /auth/register`) creates an inactive
@@ -72,7 +77,8 @@ Settled by the spec. Do not reopen these without changing the spec:
   in after the first sign-in, and `Me.profileComplete` says whether they are.
 - **Admins never create accounts.** With `users:manage` they view, correct, change roles,
   deactivate or reactivate accounts under `/admin/users`, and only they may change a user's
-  profile kind. A deactivated account cannot sign in or refresh. The first admin comes from
+  profile kind. A deactivated account cannot sign in or refresh, and its active access tokens
+  are revoked right away. The first admin comes from
   a seed script.
 - **The admin dashboard is gated by role, never by profile kind.** University staff get
   access by being given `moderator` or `admin`. `content:moderate` (moderator and admin)
