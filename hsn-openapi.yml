@@ -157,7 +157,8 @@ paths:
       summary: Activate an account from the emailed link
       description: |
         The verification email links to the web app (`/verify-email?token=...`),
-        which posts the token here. A token works once. After this the user
+        which posts the token here. A token works once and expires 15 minutes
+        after it is issued (`verification-token-expired`). After this the user
         signs in with `POST /auth/login`.
       security: []
       requestBody:
@@ -181,7 +182,7 @@ paths:
                 status: 400
                 detail: This link is not valid or was already used.
         "410":
-          description: The token has expired (`verification-token-expired`). Ask for a new link.
+          description: The token expired after its 15-minute lifetime (`verification-token-expired`). Ask for a new link.
           content:
             application/problem+json:
               schema:
@@ -377,6 +378,11 @@ paths:
         account linked to the Google subject, and returns an initial token pair.
         Kind-specific profile fields (`major`, `position`, `speciality`) are
         completed afterward via `PATCH /users/me`.
+
+        If an unverified (`pending_verification`) password account already
+        exists for the same email, it and its verification tokens are deleted
+        and replaced by the new Google account (`201`), preventing an unverified
+        squatter from keeping password access to the address.
       security: []
       requestBody:
         required: true
@@ -408,7 +414,7 @@ paths:
                 status: 401
                 detail: The Google ID token is invalid, expired, or has an unverified email.
         "409":
-          description: An account with this email or Google identity already exists (`email-already-registered`).
+          description: An active or deactivated account with this email, or an account with this Google identity, already exists (`email-already-registered`).
           content:
             application/problem+json:
               schema:
@@ -445,10 +451,19 @@ paths:
       summary: Sign in with a Horizon Google Workspace account
       description: |
         Verifies a Google OIDC ID token (`email_verified: true`) on
-        `horizon-university.tn` or `horizon-tech.tn`. If an existing Horizon
-        account matches by email and has no Google identity linked yet, links
-        the Google subject (and activates `pending_verification` accounts)
-        before issuing tokens. Deactivated accounts remain blocked with `403`.
+        `horizon-university.tn` or `horizon-tech.tn`.
+
+        If an unverified (`pending_verification`) password account exists for
+        the email, it is never activated by Google sign-in: the pending account
+        and its tokens are deleted and the call answers `404`
+        (`account-not-found`) so the real owner registers cleanly via
+        `POST /auth/google/register`.
+
+        If an existing `active` password account matches by email and has no
+        Google identity linked yet, links the Google subject, disables password
+        sign-in for that account, and revokes its pre-existing sessions before
+        issuing a new token pair. Deactivated accounts remain blocked with
+        `403`.
       security: []
       requestBody:
         required: true
@@ -491,7 +506,7 @@ paths:
                 status: 403
                 detail: This account was deactivated by an administrator.
         "404":
-          description: No account exists for this Google user (`account-not-found`); sign up with `POST /auth/google/register` first.
+          description: No account exists for this Google user, or an unverified pending password account for this email was removed (`account-not-found`); sign up with `POST /auth/google/register` first.
           content:
             application/problem+json:
               schema:
