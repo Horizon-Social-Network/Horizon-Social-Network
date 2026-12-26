@@ -75,6 +75,14 @@ Settled by the spec. Do not reopen these without changing the spec:
   matching Horizon email exists, while blocking deactivated accounts with `403` and unknown
   Google accounts with `404`). Kind fields (major, administrative role, speciality) are filled
   in after the first sign-in, and `Me.profileComplete` says whether they are.
+- **Account recovery**: `POST /auth/recovery` (`{ email }`) answers `202` for any well-formed
+  email without account enumeration, invalidates previous recovery links, and emails a
+  single-use 15-minute reset link only to active password accounts (silently skipping unknown,
+  unverified, deactivated, and Google-only accounts). `POST /auth/recovery/reset`
+  (`{ token, newPassword }`) sets the new password (`204`), revokes all existing refresh-token
+  sessions for that user, and refuses invalid or already-used tokens
+  (`400 recovery-token-invalid`), deactivated accounts (`403 account-deactivated`), and expired
+  tokens (`410 recovery-token-expired`).
 - **Admins never create accounts.** With `users:manage` they view, correct, change roles,
   deactivate or reactivate accounts under `/admin/users`, and only they may change a user's
   profile kind. A deactivated account cannot sign in or refresh, and its active access tokens
