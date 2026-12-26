@@ -22,6 +22,10 @@ info:
     **Authentication.** Endpoints require a JWT access token in the
     `Authorization: Bearer <token>` header unless marked otherwise. Access tokens are
     short-lived; use `POST /auth/refresh` with the refresh token to get a new pair.
+    Access tokens are invalidated immediately in Redis (for their remaining lifetime) on
+    sign-out, refresh-token reuse detection, a role change or account deactivation, so
+    revoked tokens are refused with `401` right away rather than remaining usable until
+    `expiresIn`.
 
     **Pagination.** List endpoints are cursor-based and return
     `{ items, meta: { hasNext, nextCursor } }`. When `meta.hasNext` is `true`, pass
@@ -426,7 +430,9 @@ paths:
       summary: Exchange a refresh token for a new token pair
       description: |
         Refresh tokens are single-use (rotated). Reusing an old refresh token
-        revokes the whole session.
+        revokes the whole session, including its refresh tokens and its active
+        access tokens, which then answer `401` immediately without waiting for
+        `expiresIn`.
       security: []
       requestBody:
         required: true
@@ -464,7 +470,12 @@ paths:
       tags: [Auth]
       operationId: logout
       summary: Sign out
-      description: Revokes the given refresh token (ends this session).
+      description: |
+        Revokes the given refresh token and immediately invalidates the caller's
+        current access token in Redis (ending this session). Protected endpoints
+        refuse the revoked access token with `401` right away without waiting
+        for `expiresIn`, while retrying `POST /auth/logout` with the same token
+        pair stays idempotent and answers `204`.
       requestBody:
         required: true
         content:
@@ -918,7 +929,9 @@ paths:
       operationId: adminChangeUserRole
       summary: Change a user's role
       description: |
-        Requires `users:manage`. Idempotent. The user's next access token
+        Requires `users:manage`. Idempotent. Invalidates the user's active
+        access tokens immediately so they answer `401` before `expiresIn`; the
+        client refreshes via `POST /auth/refresh` and the next access token
         carries the new role.
       parameters:
         - $ref: "#/components/parameters/UserId"
@@ -953,8 +966,9 @@ paths:
       summary: Deactivate an account
       description: |
         Requires `users:manage`. Idempotent. Revokes every refresh token of the
-        user, so their current access token stops working when it expires
-        (`expiresIn`). Their profile then answers 404 to everyone but admins.
+        user and immediately invalidates their active access tokens in Redis, so
+        in-flight tokens answer `401` right away instead of working until
+        `expiresIn`. Their profile then answers 404 to everyone but admins.
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
@@ -1457,7 +1471,10 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Unauthorized:
-      description: Missing, invalid or expired access token.
+      description: |
+        Missing, invalid, expired or revoked access token. Access tokens revoked
+        by sign-out, refresh-token reuse, a role change or account deactivation
+        answer `401` immediately, before `expiresIn`.
       content:
         application/problem+json:
           schema:
@@ -2033,7 +2050,10 @@ components:
       properties:
         accessToken:
           type: string
-          description: JWT, valid for `expiresIn` seconds.
+          description: |
+            JWT, valid for up to `expiresIn` seconds unless revoked earlier by
+            sign-out, refresh-token reuse, a role change or account
+            deactivation.
         refreshToken:
           type: string
         expiresIn:
