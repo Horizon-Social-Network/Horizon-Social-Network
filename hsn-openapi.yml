@@ -678,10 +678,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserSummaryPage"
+                $ref: "#/components/schemas/UserSearchResultPage"
               examples:
-                userSummaries:
-                  $ref: "#/components/examples/UserSummaries"
+                userSearchResults:
+                  $ref: "#/components/examples/UserSearchResults"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1938,6 +1938,35 @@ components:
             headline: Student · Software Engineering
             connectionStatus: none
 
+    UserSearchResults:
+      summary: Search results, one with a pending request
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 5b8e3f1a-6c2d-4e9b-8a7f-1d4c3b2a5e03
+            firstName: Salma
+            lastName: Gharbi
+            type: staff
+            headline: Staff · Admissions Officer
+            connectionStatus: connected
+            pendingRequestId: null
+          - id: 9c1f4e2d-3a5b-4d6c-b8e7-4f2a1c9d6b04
+            firstName: Karim
+            lastName: Jaziri
+            type: student
+            headline: Student · Business Analytics
+            connectionStatus: pending_incoming
+            pendingRequestId: 8f4b2c6d-7e1a-4c3b-9d5e-6a2f8b1c4d07
+          - id: 2e7b5a9c-4d1f-4a3e-9c6b-8e5d2f7a3c05
+            firstName: Nour
+            lastName: Hammami
+            type: student
+            headline: Student · Software Engineering
+            connectionStatus: none
+            pendingRequestId: null
+
     AdminUsers:
       summary: Users as an admin sees them
       value:
@@ -2489,6 +2518,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UserSummary"
+
+    UserSearchResult:
+      description: A user found by the search, as seen by the caller.
+      allOf:
+        - $ref: "#/components/schemas/UserSummary"
+        - type: object
+          required: [connectionStatus]
+          properties:
+            connectionStatus:
+              $ref: "#/components/schemas/ConnectionStatus"
+            pendingRequestId:
+              description: |
+                Always set when `connectionStatus` is a pending state. Otherwise
+                `null` or left out.
+              oneOf:
+                - $ref: "#/components/schemas/Id"
+                - type: "null"
+
+    UserSearchResultPage:
+      type: object
+      required: [items, meta]
+      properties:
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSearchResult"
 
     # ── Admin ──
     AccountStatus:
