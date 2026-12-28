@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.5.0
+  version: 1.5.1
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -56,6 +56,7 @@ info:
     | `account-not-found`          | 404    | Google sign-in before registering account |
     | `cannot-modify-self`         | 409    | admin changing their own role or status   |
     | `last-admin`                 | 409    | change would leave no active admin        |
+    | `idempotency-key-reused`     | 422    | same `Idempotency-Key` with a different text |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -1294,6 +1295,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1420,6 +1423,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1486,6 +1491,8 @@ paths:
                 title: Not Found
                 status: 404
                 detail: The original post was deleted.
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1593,6 +1600,18 @@ components:
         key, such as a UUID, for each new post, comment or share, and send it
         again only to retry that one. Without the header, every request creates a
         new one.
+
+        The server remembers a key for 24 hours, per user and per exact address,
+        post id included. After that, or on another address, the same key counts as
+        a new one. Until then, the same key with a different text is refused with
+        `422 idempotency-key-reused`.
+
+        For example, a user sends the same key twice:
+
+        - to `/posts/A/comments`, then to `/posts/B/comments`: two comments, one on
+          each post
+        - to `/posts/A/comments` both times, with the same text: one comment, and
+          the second answer returns it again
       schema:
         type: string
         minLength: 1
@@ -1679,6 +1698,19 @@ components:
                 title: Last active admin
                 status: 409
                 detail: Promote another admin before making this change.
+    IdempotencyKeyReused:
+      description: |
+        The same `Idempotency-Key` was already used on this exact address with a
+        different text (`idempotency-key-reused`). Nothing is created.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://horizon.example.com/problems/idempotency-key-reused
+            title: Idempotency key already used
+            status: 422
+            detail: Use a new key for a different text.
     TooManyRequests:
       description: Rate limit exceeded.
       headers:
@@ -2742,8 +2774,9 @@ components:
         content:
           description: |
             Optional text added by the person sharing. A share can have no text:
-            leave out the body or this field, or send an empty string. The new
-            post's `content` is then an empty string.
+            leave out the body or this field, or send an empty string. Text with
+            only spaces, tabs or line breaks also counts as no text. The new post's
+            `content` is then an empty string.
           type: string
           maxLength: 2000
           examples: ["Useful for anyone planning their spring courses.", ""]
