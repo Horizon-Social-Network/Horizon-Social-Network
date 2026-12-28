@@ -1315,6 +1315,7 @@ paths:
       description: |
         Allowed for the post's author and for callers with `content:moderate`
         (moderator or admin). Shares of the post then embed it as `null`.
+        Deleting a share lowers the `shareCount` of its original post by one.
       parameters:
         - $ref: "#/components/parameters/PostId"
       responses:
@@ -1441,7 +1442,7 @@ paths:
       description: |
         Creates a new post owned by the caller that embeds the original post, with
         optional text of its own. Sharing a share embeds the original post, not
-        the intermediate share.
+        the intermediate share, so it answers `404` once the original is deleted.
       parameters:
         - $ref: "#/components/parameters/PostId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1463,7 +1464,18 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: |
+            The post does not exist, or it is a share whose original post was
+            deleted.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: The original post was deleted.
 
   # ───────────────────────────── Feed ─────────────────────────────
   /feed:
