@@ -56,6 +56,7 @@ info:
     | `account-not-found`          | 404    | Google sign-in before registering account |
     | `cannot-modify-self`         | 409    | admin changing their own role or status   |
     | `last-admin`                 | 409    | change would leave no active admin        |
+    | `idempotency-key-reused`     | 422    | same `Idempotency-Key` with a different text |
 
     **Health checks.** Each service also exposes `GET /healthz` (liveness),
     `GET /readyz` (readiness) and `GET /metrics` (Prometheus) on its own port. These are
@@ -1294,6 +1295,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1420,6 +1423,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1486,6 +1491,8 @@ paths:
                 title: Not Found
                 status: 404
                 detail: The original post was deleted.
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1595,7 +1602,9 @@ components:
         new one.
 
         The server remembers a key for 24 hours, per user and per endpoint. After
-        that, or on another endpoint, the same key counts as a new one.
+        that, or on another endpoint, the same key counts as a new one. Until then,
+        the same key with a different text is refused with
+        `422 idempotency-key-reused`.
       schema:
         type: string
         minLength: 1
@@ -1682,6 +1691,19 @@ components:
                 title: Last active admin
                 status: 409
                 detail: Promote another admin before making this change.
+    IdempotencyKeyReused:
+      description: |
+        The same `Idempotency-Key` was already used with a different text
+        (`idempotency-key-reused`). Nothing is created.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://horizon.example.com/problems/idempotency-key-reused
+            title: Idempotency key already used
+            status: 422
+            detail: Use a new key for a different text.
     TooManyRequests:
       description: Rate limit exceeded.
       headers:
