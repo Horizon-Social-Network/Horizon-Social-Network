@@ -655,11 +655,15 @@ paths:
     get:
       tags: [Users]
       operationId: searchUsers
-      summary: Search users by name, major, speciality or department
+      summary: Search users by name, major, speciality, department or position
       parameters:
         - name: q
           in: query
           required: true
+          description: |
+            Matches first name, last name, major, speciality, department or a staff
+            member's position. Ignores accents: `helene` finds `Hélène`, and
+            `Hélène` finds `Helene`.
           schema:
             type: string
             minLength: 2
