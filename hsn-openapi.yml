@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.4.1
+  version: 1.5.0
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -30,7 +30,12 @@ info:
     **Pagination.** List endpoints are cursor-based and return
     `{ items, meta: { hasNext, nextCursor } }`. When `meta.hasNext` is `true`, pass
     `meta.nextCursor` as the `cursor` query parameter to get the next page. When
-    `meta.hasNext` is `false`, `meta.nextCursor` is `null`.
+    `meta.hasNext` is `false`, `meta.nextCursor` is `null`. On every list, `limit` may
+    change from one page to the next with the same cursor.
+
+    **Post visibility.** Every signed-in user can see, like, comment on and share any
+    post, connected to its author or not. Only the news feed is limited to connections:
+    it shows the user's own posts and their connections' posts.
 
     **Errors.** All errors use the RFC 9457 `application/problem+json` format.
     Problem `type` values specific to this API, all under
@@ -650,11 +655,15 @@ paths:
     get:
       tags: [Users]
       operationId: searchUsers
-      summary: Search users by name, major, speciality or department
+      summary: Search users by name, major, speciality, department or position
       parameters:
         - name: q
           in: query
           required: true
+          description: |
+            Matches first name, last name, major, speciality, department or a staff
+            member's position. Ignores accents: `helene` finds `Hélène`, and
+            `Hélène` finds `Helene`.
           schema:
             type: string
             minLength: 2
@@ -673,10 +682,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserSummaryPage"
+                $ref: "#/components/schemas/UserSearchResultPage"
               examples:
-                userSummaries:
-                  $ref: "#/components/examples/UserSummaries"
+                userSearchResults:
+                  $ref: "#/components/examples/UserSearchResults"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -772,6 +781,9 @@ paths:
       tags: [Connections]
       operationId: listConnectionRequests
       summary: List pending connection requests
+      description: |
+        For the requests received (`direction=incoming`), `total` is always
+        present and counts all of them, not only this page.
       parameters:
         - name: direction
           in: query
@@ -1233,6 +1245,7 @@ paths:
       tags: [Posts]
       operationId: listPosts
       summary: List posts by an author (profile timeline)
+      description: Any signed-in user can list them, connected to the author or not.
       parameters:
         - name: authorId
           in: query
@@ -1262,6 +1275,8 @@ paths:
       description: |
         The post is delivered to the news feeds of the author's connections and
         pushed to connected clients through `GET /feed/stream`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -1287,6 +1302,7 @@ paths:
       tags: [Posts]
       operationId: getPost
       summary: Get a post
+      description: Any signed-in user can see any post, connected to its author or not.
       parameters:
         - $ref: "#/components/parameters/PostId"
       responses:
@@ -1307,6 +1323,7 @@ paths:
       description: |
         Allowed for the post's author and for callers with `content:moderate`
         (moderator or admin). Shares of the post then embed it as `null`.
+        Deleting a share lowers the `shareCount` of its original post by one.
       parameters:
         - $ref: "#/components/parameters/PostId"
       responses:
@@ -1383,6 +1400,7 @@ paths:
       summary: Comment on a post
       parameters:
         - $ref: "#/components/parameters/PostId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -1402,6 +1420,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /posts/{postId}/comments/{commentId}:
     delete:
@@ -1432,9 +1452,10 @@ paths:
       description: |
         Creates a new post owned by the caller that embeds the original post, with
         optional text of its own. Sharing a share embeds the original post, not
-        the intermediate share.
+        the intermediate share, so it answers `404` once the original is deleted.
       parameters:
         - $ref: "#/components/parameters/PostId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
         content:
@@ -1453,7 +1474,20 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: |
+            The post does not exist, or it is a share whose original post was
+            deleted.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: The original post was deleted.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   # ───────────────────────────── Feed ─────────────────────────────
   /feed:
@@ -1461,7 +1495,10 @@ paths:
       tags: [Feed]
       operationId: getFeed
       summary: Get the signed-in user's news feed
-      description: Posts from the user's connections and the user's own posts, newest first.
+      description: |
+        Only the user's own posts and their connections' posts, newest first. Other
+        posts stay visible on their author's profile and through
+        `GET /posts/{postId}`.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -1546,11 +1583,28 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Makes a retry safe. The same key from the same user returns the first
+        result, with the same `201`, instead of creating it twice. Generate a new
+        key, such as a UUID, for each new post, comment or share, and send it
+        again only to retry that one. Without the header, every request creates a
+        new one.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: 0b9d6f3e-52c7-4a18-8e4d-7f1a3c5b9d20
     Cursor:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor from a previous response's `nextCursor`.
+      description: |
+        Opaque cursor from a previous response's `nextCursor`. It does not depend
+        on `limit`.
       schema:
         type: string
     StatsDays:
@@ -1567,6 +1621,9 @@ components:
       name: limit
       in: query
       required: false
+      description: |
+        Maximum number of items on this page. It may change from one page to the
+        next with the same cursor.
       schema:
         type: integer
         minimum: 1
@@ -1763,6 +1820,7 @@ components:
         meta:
           hasNext: false
           nextCursor: null
+        total: 1
         items:
           - id: 8f4b2c6d-7e1a-4c3b-9d5e-6a2f8b1c4d07
             from:
@@ -1887,6 +1945,35 @@ components:
             type: student
             headline: Student · Software Engineering
             connectionStatus: none
+
+    UserSearchResults:
+      summary: Search results, one with a pending request
+      value:
+        meta:
+          hasNext: false
+          nextCursor: null
+        items:
+          - id: 5b8e3f1a-6c2d-4e9b-8a7f-1d4c3b2a5e03
+            firstName: Salma
+            lastName: Gharbi
+            type: staff
+            headline: Staff · Admissions Officer
+            connectionStatus: connected
+            pendingRequestId: null
+          - id: 9c1f4e2d-3a5b-4d6c-b8e7-4f2a1c9d6b04
+            firstName: Karim
+            lastName: Jaziri
+            type: student
+            headline: Student · Business Analytics
+            connectionStatus: pending_incoming
+            pendingRequestId: 8f4b2c6d-7e1a-4c3b-9d5e-6a2f8b1c4d07
+          - id: 2e7b5a9c-4d1f-4a3e-9c6b-8e5d2f7a3c05
+            firstName: Nour
+            lastName: Hammami
+            type: student
+            headline: Student · Software Engineering
+            connectionStatus: none
+            pendingRequestId: null
 
     AdminUsers:
       summary: Users as an admin sees them
@@ -2440,6 +2527,34 @@ components:
           items:
             $ref: "#/components/schemas/UserSummary"
 
+    UserSearchResult:
+      description: A user found by the search, as seen by the caller.
+      allOf:
+        - $ref: "#/components/schemas/UserSummary"
+        - type: object
+          required: [connectionStatus]
+          properties:
+            connectionStatus:
+              $ref: "#/components/schemas/ConnectionStatus"
+            pendingRequestId:
+              description: |
+                Always set when `connectionStatus` is a pending state. Otherwise
+                `null` or left out.
+              oneOf:
+                - $ref: "#/components/schemas/Id"
+                - type: "null"
+
+    UserSearchResultPage:
+      type: object
+      required: [items, meta]
+      properties:
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSearchResult"
+
     # ── Admin ──
     AccountStatus:
       type: string
@@ -2591,6 +2706,13 @@ components:
       properties:
         meta:
           $ref: "#/components/schemas/PageMeta"
+        total:
+          type: integer
+          minimum: 0
+          description: |
+            Number of pending requests received, across all pages. Always present
+            with `direction=incoming`; may be left out with `direction=outgoing`.
+          examples: [1]
         items:
           type: array
           items:
@@ -2599,9 +2721,13 @@ components:
     # ── Posts ──
     PostContent:
       type: string
-      description: Plain text only; no HTML or Markdown is rendered.
+      description: |
+        Plain text only; no HTML or Markdown is rendered. Text with only spaces,
+        tabs or line breaks is refused with `400 validation-error`.
       minLength: 1
       maxLength: 2000
+      pattern: '\S'
+      examples: ["Our team just shipped the first sprint. Demo on Monday!"]
 
     CreatePostRequest:
       type: object
@@ -2614,9 +2740,13 @@ components:
       type: object
       properties:
         content:
-          description: Optional text added by the person sharing.
+          description: |
+            Optional text added by the person sharing. A share can have no text:
+            leave out the body or this field, or send an empty string. The new
+            post's `content` is then an empty string.
           type: string
           maxLength: 2000
+          examples: ["Useful for anyone planning their spring courses.", ""]
 
     PostStats:
       type: object
@@ -2700,8 +2830,13 @@ components:
       properties:
         content:
           type: string
+          description: |
+            Plain text only. Text with only spaces, tabs or line breaks is refused
+            with `400 validation-error`.
           minLength: 1
           maxLength: 1000
+          pattern: '\S'
+          examples: ["Thanks, see you on Thursday!"]
 
     Comment:
       type: object
