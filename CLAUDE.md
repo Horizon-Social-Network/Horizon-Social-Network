@@ -107,8 +107,9 @@ Settled by the spec. Do not reopen these without changing the spec:
   and text with only spaces counts as none.
 - **Creating a post, comment or share** accepts an optional `Idempotency-Key` header. The same
   key from the same user returns the first result instead of creating it twice. The server
-  remembers a key for 24 hours, per user and per endpoint, and refuses the same key with a
-  different text with `422 idempotency-key-reused`.
+  remembers a key for 24 hours, per user and per exact address (post id included, so comments
+  on two posts never conflict), and refuses the same key with a different text with
+  `422 idempotency-key-reused`.
 - **User search** covers names, major, speciality, department and staff position, and ignores
   accents. Each result has `connectionStatus`, and `pendingRequestId` when a request is pending.
 - **Pagination** is cursor-based: `{ items, meta: { hasNext, nextCursor } }`. No offsets. The

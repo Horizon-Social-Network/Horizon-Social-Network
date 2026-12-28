@@ -1601,10 +1601,17 @@ components:
         again only to retry that one. Without the header, every request creates a
         new one.
 
-        The server remembers a key for 24 hours, per user and per endpoint. After
-        that, or on another endpoint, the same key counts as a new one. Until then,
-        the same key with a different text is refused with
+        The server remembers a key for 24 hours, per user and per exact address,
+        post id included. After that, or on another address, the same key counts as
+        a new one. Until then, the same key with a different text is refused with
         `422 idempotency-key-reused`.
+
+        For example, a user sends the same key twice:
+
+        - to `/posts/A/comments`, then to `/posts/B/comments`: two comments, one on
+          each post
+        - to `/posts/A/comments` both times, with the same text: one comment, and
+          the second answer returns it again
       schema:
         type: string
         minLength: 1
@@ -1693,8 +1700,8 @@ components:
                 detail: Promote another admin before making this change.
     IdempotencyKeyReused:
       description: |
-        The same `Idempotency-Key` was already used with a different text
-        (`idempotency-key-reused`). Nothing is created.
+        The same `Idempotency-Key` was already used on this exact address with a
+        different text (`idempotency-key-reused`). Nothing is created.
       content:
         application/problem+json:
           schema:
