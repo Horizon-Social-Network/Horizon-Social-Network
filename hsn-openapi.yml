@@ -32,6 +32,10 @@ info:
     `meta.nextCursor` as the `cursor` query parameter to get the next page. When
     `meta.hasNext` is `false`, `meta.nextCursor` is `null`.
 
+    **Post visibility.** Every signed-in user can see, like, comment on and share any
+    post, connected to its author or not. Only the news feed is limited to connections:
+    it shows the user's own posts and their connections' posts.
+
     **Errors.** All errors use the RFC 9457 `application/problem+json` format.
     Problem `type` values specific to this API, all under
     `https://horizon.example.com/problems/`:
@@ -1233,6 +1237,7 @@ paths:
       tags: [Posts]
       operationId: listPosts
       summary: List posts by an author (profile timeline)
+      description: Any signed-in user can list them, connected to the author or not.
       parameters:
         - name: authorId
           in: query
@@ -1289,6 +1294,7 @@ paths:
       tags: [Posts]
       operationId: getPost
       summary: Get a post
+      description: Any signed-in user can see any post, connected to its author or not.
       parameters:
         - $ref: "#/components/parameters/PostId"
       responses:
@@ -1465,7 +1471,10 @@ paths:
       tags: [Feed]
       operationId: getFeed
       summary: Get the signed-in user's news feed
-      description: Posts from the user's connections and the user's own posts, newest first.
+      description: |
+        Only the user's own posts and their connections' posts, newest first. Other
+        posts stay visible on their author's profile and through
+        `GET /posts/{postId}`.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
