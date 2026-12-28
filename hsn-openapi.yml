@@ -1593,6 +1593,9 @@ components:
         key, such as a UUID, for each new post, comment or share, and send it
         again only to retry that one. Without the header, every request creates a
         new one.
+
+        The server remembers a key for 24 hours, per user and per endpoint. After
+        that, or on another endpoint, the same key counts as a new one.
       schema:
         type: string
         minLength: 1
