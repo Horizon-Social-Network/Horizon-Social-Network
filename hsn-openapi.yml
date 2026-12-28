@@ -30,7 +30,8 @@ info:
     **Pagination.** List endpoints are cursor-based and return
     `{ items, meta: { hasNext, nextCursor } }`. When `meta.hasNext` is `true`, pass
     `meta.nextCursor` as the `cursor` query parameter to get the next page. When
-    `meta.hasNext` is `false`, `meta.nextCursor` is `null`.
+    `meta.hasNext` is `false`, `meta.nextCursor` is `null`. On every list, `limit` may
+    change from one page to the next with the same cursor.
 
     **Post visibility.** Every signed-in user can see, like, comment on and share any
     post, connected to its author or not. Only the news feed is limited to connections:
@@ -1594,7 +1595,9 @@ components:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor from a previous response's `nextCursor`.
+      description: |
+        Opaque cursor from a previous response's `nextCursor`. It does not depend
+        on `limit`.
       schema:
         type: string
     StatsDays:
@@ -1611,6 +1614,9 @@ components:
       name: limit
       in: query
       required: false
+      description: |
+        Maximum number of items on this page. It may change from one page to the
+        next with the same cursor.
       schema:
         type: integer
         minimum: 1
