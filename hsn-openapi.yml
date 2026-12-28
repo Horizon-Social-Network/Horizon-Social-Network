@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Horizon Social Network API
-  version: 1.4.0
+  version: 1.4.1
   description: |
     Public API used by the Horizon web and mobile apps.
 
@@ -2076,7 +2076,12 @@ components:
           type: string
           format: password
           minLength: 8
-          maxLength: 128
+          maxLength: 72
+          description: |
+            At most 72 bytes in UTF-8, not 72 characters. Accented letters, Arabic
+            letters and emoji take more than one byte each, so a password that uses
+            them reaches the limit with fewer characters. A longer password is
+            refused with `400 validation-error`.
         firstName:
           type: string
           minLength: 1
@@ -2138,7 +2143,12 @@ components:
           type: string
           format: password
           minLength: 8
-          maxLength: 128
+          maxLength: 72
+          description: |
+            At most 72 bytes in UTF-8, not 72 characters. Accented letters, Arabic
+            letters and emoji take more than one byte each, so a password that uses
+            them reaches the limit with fewer characters. A longer password is
+            refused with `400 validation-error`.
 
     LoginRequest:
       type: object
