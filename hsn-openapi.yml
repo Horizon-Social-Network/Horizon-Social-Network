@@ -781,6 +781,9 @@ paths:
       tags: [Connections]
       operationId: listConnectionRequests
       summary: List pending connection requests
+      description: |
+        For the requests received (`direction=incoming`), `total` is always
+        present and counts all of them, not only this page.
       parameters:
         - name: direction
           in: query
@@ -1817,6 +1820,7 @@ components:
         meta:
           hasNext: false
           nextCursor: null
+        total: 1
         items:
           - id: 8f4b2c6d-7e1a-4c3b-9d5e-6a2f8b1c4d07
             from:
@@ -2702,6 +2706,13 @@ components:
       properties:
         meta:
           $ref: "#/components/schemas/PageMeta"
+        total:
+          type: integer
+          minimum: 0
+          description: |
+            Number of pending requests received, across all pages. Always present
+            with `direction=incoming`; may be left out with `direction=outgoing`.
+          examples: [1]
         items:
           type: array
           items:
