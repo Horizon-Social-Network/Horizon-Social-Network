@@ -2767,8 +2767,9 @@ components:
         content:
           description: |
             Optional text added by the person sharing. A share can have no text:
-            leave out the body or this field, or send an empty string. The new
-            post's `content` is then an empty string.
+            leave out the body or this field, or send an empty string. Text with
+            only spaces, tabs or line breaks also counts as no text. The new post's
+            `content` is then an empty string.
           type: string
           maxLength: 2000
           examples: ["Useful for anyone planning their spring courses.", ""]
