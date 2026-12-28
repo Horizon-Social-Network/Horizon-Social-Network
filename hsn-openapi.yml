@@ -2627,9 +2627,13 @@ components:
     # ── Posts ──
     PostContent:
       type: string
-      description: Plain text only; no HTML or Markdown is rendered.
+      description: |
+        Plain text only; no HTML or Markdown is rendered. Text with only spaces,
+        tabs or line breaks is refused with `400 validation-error`.
       minLength: 1
       maxLength: 2000
+      pattern: '\S'
+      examples: ["Our team just shipped the first sprint. Demo on Monday!"]
 
     CreatePostRequest:
       type: object
@@ -2642,9 +2646,13 @@ components:
       type: object
       properties:
         content:
-          description: Optional text added by the person sharing.
+          description: |
+            Optional text added by the person sharing. A share can have no text:
+            leave out the body or this field, or send an empty string. The new
+            post's `content` is then an empty string.
           type: string
           maxLength: 2000
+          examples: ["Useful for anyone planning their spring courses.", ""]
 
     PostStats:
       type: object
@@ -2728,8 +2736,13 @@ components:
       properties:
         content:
           type: string
+          description: |
+            Plain text only. Text with only spaces, tabs or line breaks is refused
+            with `400 validation-error`.
           minLength: 1
           maxLength: 1000
+          pattern: '\S'
+          examples: ["Thanks, see you on Thursday!"]
 
     Comment:
       type: object
