@@ -101,11 +101,22 @@ Settled by the spec. Do not reopen these without changing the spec:
   plain text with no images, and profiles have no uploaded photos.
 - **Two separate enums**: profile kind (`student`, `staff`, `teacher`) decides profile fields;
   authorization role (`user`, `moderator`, `admin`) decides permissions. Never merge them.
-- **Pagination** is cursor-based: `{ items, meta: { hasNext, nextCursor } }`. No offsets.
+- **Any signed-in user can see, like, comment on and share any post.** Only the feed is
+  limited: it shows the user's own posts and their connections' posts.
+- **Post and comment text** with only spaces is refused with `400`. A share can have no text.
+- **Creating a post, comment or share** accepts an optional `Idempotency-Key` header. The same
+  key from the same user returns the first result instead of creating it twice.
+- **User search** covers names, major, speciality, department and staff position, and ignores
+  accents. Each result has `connectionStatus`, and `pendingRequestId` when a request is pending.
+- **Pagination** is cursor-based: `{ items, meta: { hasNext, nextCursor } }`. No offsets. The
+  `limit` may change between pages with the same cursor. Only received connection requests
+  also carry a `total`.
 - **Errors** are RFC 9457 `application/problem+json`, from every service.
 - **Likes** are `PUT` / `DELETE` and idempotent.
 - **A share** is a new post owned by the sharer that embeds the original. Sharing a share
-  embeds the original, never the intermediate share. A deleted original embeds as `null`.
+  embeds the original, never the intermediate share. A deleted original embeds as `null`, and
+  sharing one of its shares answers `404`. Deleting a share lowers the original's `shareCount`
+  by one.
 - **Real time** is Server-Sent Events on `GET /feed/stream` with `post.created`,
   `post.deleted` and `post.stats` events, a `: ping` every 25 seconds, and resume through
   `Last-Event-ID`.
