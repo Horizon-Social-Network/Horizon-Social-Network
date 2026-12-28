@@ -1262,6 +1262,8 @@ paths:
       description: |
         The post is delivered to the news feeds of the author's connections and
         pushed to connected clients through `GET /feed/stream`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -1383,6 +1385,7 @@ paths:
       summary: Comment on a post
       parameters:
         - $ref: "#/components/parameters/PostId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -1435,6 +1438,7 @@ paths:
         the intermediate share.
       parameters:
         - $ref: "#/components/parameters/PostId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
         content:
@@ -1546,6 +1550,21 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Makes a retry safe. The same key from the same user returns the first
+        result, with the same `201`, instead of creating it twice. Generate a new
+        key, such as a UUID, for each new post, comment or share, and send it
+        again only to retry that one. Without the header, every request creates a
+        new one.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: 0b9d6f3e-52c7-4a18-8e4d-7f1a3c5b9d20
     Cursor:
       name: cursor
       in: query
